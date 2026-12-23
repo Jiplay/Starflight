@@ -1,0 +1,37 @@
+diff --git a/runner/src/main.cpp b/runner/src/main.cpp
+index 8c91bcc..1d28377 100644
+--- a/runner/src/main.cpp
++++ b/runner/src/main.cpp
+@@ -1574,9 +1574,11 @@ int main(int argc, char** argv) {
+     nds_diagnostics_configure(diagnostics_enabled,
+                               cli_diagnostics_dir.c_str(),
+                               diagnostics_interval_ms);
+-    // The coverage manifest is a player-facing feature, so it stays on by
+-    // default; only an explicit `--diagnostics off` turns it off with them.
+-    if ((!cli_diagnostics.empty() && !diagnostics_enabled) ||
++    // Only written when asked for (--coverage-manifest): it holds the game's
++    // own code, and a player's saves folder is no place for it. What the
++    // interpreter ran is in the log (tier3.cpp).
++    if (cli_coverage_manifest.empty() ||
++        (!cli_diagnostics.empty() && !diagnostics_enabled) ||
+         !tier3_interpreter_present())
+         coverage_manifest_disabled = true;
+     nds_diagnostics_enable_profile_environment();
+diff --git a/runner/src/tier3.cpp b/runner/src/tier3.cpp
+index c7685de..d895e93 100644
+--- a/runner/src/tier3.cpp
++++ b/runner/src/tier3.cpp
+@@ -72,6 +72,13 @@ void coverage_note(uint32_t pc, bool thumb, uint8_t kind, uint32_t caller) {
+         return;
+     }
+     g_coverage_index.emplace(key, static_cast<uint32_t>(g_coverage.size()));
++    // Once per address: code the banks lack, to add to them. Capped, so a
++    // title that interprets a lot does not fill its log.
++    if (kind == TIER3_COVERAGE_ROOT && g_coverage.size() < 500u)
++        std::fprintf(stderr,
++                     "[fallback] no live bank for %s pc=0x%08X %s "
++                     "(lr=0x%08X): interpreting it\n",
++                     cpu ? "arm7" : "arm9", pc, thumb ? "thumb" : "arm", caller);
+     g_coverage.push_back({1u, pc, caller, cpu,
+                           static_cast<uint8_t>(thumb ? 1u : 0u), kind});
+ }

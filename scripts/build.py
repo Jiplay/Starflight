@@ -624,8 +624,9 @@ def parse_args():
                    help="Generate banks without config/hooks and link no hook handlers")
     p.add_argument("--firmware-banks", action="store_true",
                    help="Also build the firmware boot banks (DQ9_FIRMWARE_BANKS=ON)")
-    p.add_argument("--interpreter", action="store_true",
-                   help="Keep the interpreter in the runner as a fallback")
+    p.add_argument("--interpreter", action=argparse.BooleanOptionalAction, default=True,
+                   help="Keep the interpreter in the runner, for code no bank has: "
+                        "logged as [fallback] instead of halting the game (default)")
     p.add_argument("--sdl3-dir", help="Directory with SDL3Config.cmake (default: $SDL3_DIR, "
                                       "or ../EternalSonataReprise/sdk/cmake on Windows)")
     p.add_argument("--online", action=argparse.BooleanOptionalAction, default=True,

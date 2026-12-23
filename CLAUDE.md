@@ -38,6 +38,12 @@ handy for a quick `-fsyntax-only` check.
   patch to `patches/retired/`. `ext/recomp-net` shows as modified because the
   build applies `recomp-net-poll-retry.patch`: never commit that.
 
+- The interpreter is on by default (since v0.3.1): code no bank has runs
+  interpreted instead of halting with a black screen, and logs `[fallback]`
+  once per address. Each such line is a bug to fix (add the entry point, or a
+  hook if the code is rewritten at runtime): hooks do not run in interpreted
+  code. `--no-interpreter` gives the old halt, to look for misses.
+
 ## Git
 
 - `origin` is upstream (birabittoh): never push there. Push only to `fork`

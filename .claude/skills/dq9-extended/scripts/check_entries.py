@@ -10,6 +10,11 @@ Lists branches (MISSING: a bug) and pointers in changed data (POINTER: look
 at the target; most are data) into code Extended added that no dispatch table
 has. Add a missed function to EXTRA_ENTRIES in tools/prepare_dq9.py.
 
+LOST (a bug): Extended changed a call to one of the game's own functions and
+no dispatch table has that function any more. Extended's replacement usually
+still calls it through a pointer, which the scan does not follow. Add it to
+EXTRA_ENTRIES or ARM9_EXTRA_ENTRIES (v1.0.4: 0x02064A18).
+
 SELFMOD: added code flushes the instruction cache, so it rewrites
 instructions while it runs. The bank of the code it changes no longer matches
 memory and halts too. Find what it writes; config/hooks/dq9_arm9_ov032.toml
@@ -30,6 +35,44 @@ def bank_of(module):
     if module in diff.ARM9_BANK_MODULES:
         return "dq9_arm9"
     return f"dq9_arm9_ov{int(module[2:]):03d}"
+
+
+def branch_target(word, address):
+    if word >> 28 == 15 or word & 0x0E000000 != 0x0A000000:
+        return None
+    offset = word & 0xFFFFFF
+    offset -= (offset & 0x800000) << 1
+    return (address + 8 + offset * 4) & 0xFFFFFFFF
+
+
+def lost_functions(old, new):
+    """Old targets of the calls Extended changed that no bank dispatches."""
+    tables = {}
+    for name in new:
+        table = RECOMP / f"{bank_of(name)}_dispatch.c"
+        if table.exists():
+            tables[name] = {int(a, 16) for a in re.findall(
+                r"^\s*\{0x([0-9A-F]{8})u, 0u", table.read_text(encoding="utf-8"), re.M)}
+    lost = 0
+    for name, (ram, data) in new.items():
+        before = old.get(name, (0, b""))[1]
+        for at in range(0, min(len(data), len(before)) - 3, 4):
+            if data[at:at + 4] == before[at:at + 4]:
+                continue
+            target = branch_target(struct.unpack_from("<I", before, at)[0], ram + at)
+            if target is None:
+                continue
+            # Its own module if the target is inside it, else any that holds it.
+            holders = [m for m in ([name] + list(tables)) if m in tables
+                       and new[m][0] <= target < new[m][0] + len(new[m][1])]
+            if holders and holders[0] == name:
+                holders = [name]
+            if holders and not any(target in tables[m] for m in holders):
+                print(f"LOST {'/'.join(holders)} 0x{target:08X}, "
+                      f"was called at {name} 0x{ram + at:08X}")
+                lost += 1
+    print(f"{lost} function(s) of the game lost")
+    return lost
 
 
 def main():
@@ -54,11 +97,7 @@ def main():
             word, = struct.unpack_from("<I", data, at)
             if word & 0xFFFF0FDF == 0xEE070F15:  # mcr p15, 0, Rd, c7, c5, 0 or 1
                 print(f"SELFMOD instruction cache flush at {name} 0x{ram + at:08X}")
-            branch = None
-            if word >> 28 != 15 and word & 0x0E000000 == 0x0A000000:
-                offset = word & 0xFFFFFF
-                offset -= (offset & 0x800000) << 1
-                branch = (ram + at + 8 + offset * 4) & 0xFFFFFFFF
+            branch = branch_target(word, ram + at)
             for region, (lo, hi, known) in regions.items():
                 if branch is not None and lo <= branch < hi and branch not in known:
                     print(f"MISSING {region} 0x{branch:08X}, branch at {name} 0x{ram + at:08X}")
@@ -70,6 +109,7 @@ def main():
                         print(f"POINTER {region} 0x{word:08X} (first word {first:08x}), "
                               f"at {name} 0x{ram + at:08X}")
     print(f"{missing} branch target(s) missing")
+    lost_functions(old, new)
 
 
 if __name__ == "__main__":

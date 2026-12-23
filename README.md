@@ -18,8 +18,10 @@ Static recompilation of **Dragon Quest IX: Sentinels of the Starry Skies**
 data, or assets: no ROM, BIOS, firmware or generated code. You provide your own
 dump of the USA, PAL or JP (`YDQJ`, experimental) copy of the game.
 
-The game runs as compiled code from its first instruction, with no interpreter,
-on a recompiled FreeBIOS and a generated firmware.
+The game runs as compiled code from its first instruction, on a recompiled
+FreeBIOS and a generated firmware. This fork keeps an interpreter as a safety
+net: code the build missed is interpreted, and logged as `[fallback]`, instead
+of halting the game (`scripts/build.py --no-interpreter` leaves it out).
 
 Feel free to visit DQ9Recompiled's [official Discord server](https://discord.gg/DJe2pXMH7S) if you need any help.
 

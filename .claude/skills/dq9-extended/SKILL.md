@@ -155,6 +155,11 @@ hooks, no POSIX headers, `<cstdio>` formats that UCRT knows. Python: open
 text files with `encoding="utf-8"` (the hook configs hold Japanese), build
 paths with `pathlib`/`as_posix()`, find tools with `shutil.which`.
 
+After the build, run `scripts/check_entries.py build/extended-diff/vX` (this
+skill's folder): MISSING and LOST must both be 0, and each SELFMOD explained.
+A release never goes out with either left, even though the interpreter would
+catch it: `[fallback]` lines in a player's log mean this check missed something.
+
 ## 6. When done
 
 - Save `build/extended-diff/vX/report.json` as
