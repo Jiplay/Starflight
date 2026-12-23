@@ -16,7 +16,7 @@ import zlib
 
 from recomplauncher import stage_manifest
 
-ROM_SHA1 = "44090ba0d2a46308057047dc72f5d74605700770"  # DQ9 Extended v1.0.2 (EUR)
+ROM_SHA1 = "be6b834e0d301cd650b0dffc5f74545461055db4"  # DQ9 Extended v1.0.4 (EUR)
 # The executable, and players' data folder (game.toml app_name): kept from
 # before the project was named Starflight. The Windows updater restarts the
 # exe under the name it was started with, so renaming it would leave players
@@ -58,8 +58,7 @@ RECIPE_OPTIONS = [
 # The self-updater checks UPDATE_REPO's latest GitHub release for an asset
 # named ASSET_FORMAT ({tag} the release tag, {platform} platform_id()) plus
 # .zip (Windows), .tar.gz (Linux), .dmg (macOS) or .apk (Android); the
-# release workflow uploads them under these names, and under DQ9Extended-...
-# for v0.1.x, which looks for that.
+# release workflow uploads them under these names.
 UPDATE_REPO = "Jiplay/Starflight"
 ASSET_FORMAT = DISPLAY_NAME + "-{tag}-{platform}"
 

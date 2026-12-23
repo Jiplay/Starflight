@@ -1,0 +1,84 @@
+diff --git a/runner/src/player_launch.cpp b/runner/src/player_launch.cpp
+index eab6500..414341b 100644
+--- a/runner/src/player_launch.cpp
++++ b/runner/src/player_launch.cpp
+@@ -910,6 +910,66 @@ bool use_folder(const fs::path& library, const NdsFrontendOptions& options,
+     return install_rom(library, options, bytes, rom) == Install::Done;
+ }
+ 
++bool apply_rom_patch(const NdsRomPatch& patch, const std::vector<uint8_t>& rom,
++                     const fs::path& work, std::vector<uint8_t>* out,
++                     std::string* error);
++
++// After an update of the game: no folder holds the image this build runs,
++// but one holds an image [[game.rom_patches]] makes it from (the title's
++// previous release). It is packed again, patched and unpacked next to the
++// old one, which stays. False: there is none, or it could not be done (said
++// to the player), and the player is asked for a ROM.
++bool upgrade_folder(const fs::path& root, const fs::path& library,
++                    const fs::path& stored, const NdsFrontendOptions& options,
++                    fs::path* rom) {
++    if (options.rom_patches.empty()) return false;
++    std::vector<fs::path> folders;
++    if (!stored.empty()) folders.push_back(stored);
++    for (const fs::path& dir : {library, executable_dir() / "assets"}) {
++        std::error_code ec;
++        for (const fs::directory_entry& entry : fs::directory_iterator(dir, ec))
++            folders.push_back(entry.path());
++    }
++    for (const fs::path& folder : folders)
++        if (folder_matches(folder, options.expected_rom_sha1)) return false;
++    for (const fs::path& folder : folders) {
++        NdsRomFolderInfo info;
++        if (!nds_rom_folder_is(folder) ||
++            !nds_rom_folder_info(folder, &info, nullptr) ||
++            !info.identity.empty())
++            continue;
++        for (const NdsRomPatch& patch : options.rom_patches) {
++            if (patch.from != info.sha1 || patch.to != options.expected_rom_sha1)
++                continue;
++            std::fprintf(stderr, "[player] upgrading %s\n",
++                         folder.string().c_str());
++            std::vector<uint8_t> bytes, patched;
++            std::string error;
++            const fs::path work = root / (options.app_name + ".patch.tmp");
++            const bool ok = run_with_progress(
++                tr(Text::PatchingRom, {{"name", patch.name}}), [&] {
++                    if (!nds_rom_folder_pack(folder, &bytes, &error))
++                        return false;
++                    if (gba::sha1(bytes.data(), bytes.size()).hex() !=
++                        patch.from) {
++                        error = "the files in " + folder.string() +
++                                " were changed";
++                        return false;
++                    }
++                    return apply_rom_patch(patch, bytes, work, &patched,
++                                           &error);
++                });
++            if (ok)
++                return install_rom(library, options, patched, rom) ==
++                       Install::Done;
++            nds_player_error(tr(Text::CannotPatch,
++                                {{"name", patch.name}, {"error", error}}));
++            return false;
++        }
++    }
++    return false;
++}
++
+ // Which dumps the folder has to hold. system.freebios replaces the two BIOS
+ // dumps and system.generated_firmware replaces firmware.bin; neither is
+ // then asked for nor loaded.
+@@ -1074,6 +1134,12 @@ bool resolve_rom(const fs::path& root, const fs::path& settings,
+                      stored.string().c_str());
+     }
+     if (!argument && !expected.empty()) {
++        const fs::path stored = options.paths.rom.empty()
++            ? fs::path() : resolve_stored(root, options.paths.rom);
++        if (upgrade_folder(root, library, stored, options, rom)) {
++            remember(settings, "rom", to_stored(root, *rom));
++            return true;
++        }
+         // A folder unpacked earlier, or next to the executable (a build).
+         for (const fs::path& dir : {library, executable_dir() / "assets"}) {
+             // Listed first: converting one again changes the directory.

@@ -9,7 +9,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov011"
-sha1 = "4c3450f63eef2ebf4f9ee3a71820d9ea5fa7428b"
+sha1 = "ccf55003d40ee12284b4c8efff7290d65a797f9e"
 
 [[hook]]
 address = 0x02185544      # mov r0, #1 (after bl 0x021F8120; r4 = the panel)

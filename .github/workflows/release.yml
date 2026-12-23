@@ -35,16 +35,6 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      # v0.1.x, from before the project was named Starflight, updates itself
-      # from a file with the old name.
-      - name: Copies under the old name
-        run: |
-          cd release-assets
-          for f in Starflight-*.zip Starflight-*.dmg; do
-            cp "$f" "DQ9Extended-${f#Starflight-}"
-          done
-          ls -l
-
       # With the versions this build joins (config/*.toml) filled in.
       - name: Write the release notes
         run: python3 scripts/versions.py --release-notes "$GITHUB_REF_NAME" > release-notes.md

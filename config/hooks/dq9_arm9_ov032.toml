@@ -1,0 +1,20 @@
+# DQ9 Extended's code that rewrites the game's (handlers in
+# src/hooks/extended_patched_call.cpp).
+# Since v1.0.4, 0x022A0B34 changes the main module's instruction at
+# 0x0206D588 the first time it runs: "bl 0x0206DFC0" becomes
+# "bl 0x022A0E58", Extended's own version. A bank only runs while the code in
+# memory is what it was built from, so the function at 0x0206D4F0 would halt
+# the game ("dispatch miss") from then on. This hook leaves the instruction
+# alone; the one at 0x0206D588 (dq9_arm9.toml) makes the call instead.
+version = 1
+
+[program]
+bank = "dq9_arm9_ov032"
+sha1 = "89613ae60c56d8dc5245fe0616a6cba8d17eb440"
+
+[[hook]]
+address = 0x022A0B50      # bne 0x022A0B6C (not taken: write the new bl)
+mode = "arm"
+name = "Dq9ExtendedKeepCode"
+action = "jump"
+jump_address = 0x022A0B6C # after the write and the cache flush

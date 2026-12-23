@@ -5,7 +5,7 @@
   "repo": "Jiplay/Starflight",
   "game": {
     "kind": "iso_or_folder",
-    "label": "Your Dragon Quest IX: Sentinels of the Starry Skies ROM (.nds), Europe (YDQP), or one already patched to DQ9 Extended v1.0.2, or a folder unpacked from one."
+    "label": "Your Dragon Quest IX: Sentinels of the Starry Skies ROM (.nds), Europe (YDQP), or one already patched to DQ9 Extended v1.0.4, or a folder unpacked from one."
   },
   "start": {
     "program": ["DQ9Extended.exe", "DQ9Extended"],

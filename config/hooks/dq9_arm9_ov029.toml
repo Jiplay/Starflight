@@ -8,11 +8,11 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov029"
-sha1 = "30d639fb1e47b20471bb437a02f3940f5c2dbe04"
+sha1 = "7bf8e42c3dca20775bfbd25bb9633438e03b5b5f"
 
 [[hook]]
 address = 0x021DA914      # mrc p15, 0, r0, c5, c0, 2 (after push {r4, lr})
 mode = "arm"
 name = "Dq9ExtendedUpperRam"
 on_true = "jump"
-jump_address = 0x021DA94C # mov r0, #35; bl (load overlay 35); pop {r4, pc}
+jump_address = 0x021DA950 # mov r0, #35; bl (load overlay 35); pop {r4, pc}

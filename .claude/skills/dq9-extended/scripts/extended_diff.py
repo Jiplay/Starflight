@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compare a DQ9 Extended ROM with the Europe ROM this build runs, and check
+"""Compare a DQ9 Extended ROM with the original Europe ROM, and check
 what it changes against what DQ9Recompiled relies on.
 
 usage (from the repo root, Python 3.11+):
   python3.13 -I .claude/skills/dq9-extended/scripts/extended_diff.py \
-      --patch DQ9_Extended_vX_EUR.xdelta [--rom dq9.nds] \
+      --patch DQ9_Extended_vX_EUR.xdelta [--rom dq9-europe.nds] \
       [--out build/extended-diff/vX] [--baseline build/extended-diff/vY/report.json] \
       [--disasm]
   (or --extended Extended.nds instead of --patch)
@@ -45,6 +45,8 @@ OWNED_SAVE = [(0x7200, 0x8000, "quest list, copy 1 (quest_limit.cpp kTails)"),
               (0xF200, 0x10000, "quest list, copy 2 (quest_limit.cpp kTails)")]
 # The save bytes the game itself never writes: Extended's own blocks go here.
 SPARE_SAVE = [(0x6FF4, 0x8000), (0xEFF4, 0x10000)]
+# The original Europe ROM, which Extended's EUR patches apply to.
+EUROPE_SHA1 = "ff761d349709f329c8ac4bd0023fdce21861e8a1"
 DS_MAIN_RAM_LIMIT = 0x02400000
 MAGIC = bytes.fromhex("2106c0dedec00621")  # module params (nitrocode)
 AUTOLOAD_NAMES = {0x01FF8000: "itcm", 0x027E0000: "dtcm"}
@@ -191,7 +193,7 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--patch", help="Extended's EUR xdelta (from the original ROM)")
     g.add_argument("--extended", help="an already patched Extended EUR ROM")
-    ap.add_argument("--rom", default=str(REPO / "dq9.nds"))
+    ap.add_argument("--rom", default=str(REPO / "dq9-europe.nds"))
     ap.add_argument("--out", help="default: build/extended-diff/<extended sha1 prefix>")
     ap.add_argument("--baseline", help="report.json of an earlier run, to list what changed since")
     ap.add_argument("--disasm", action="store_true")
@@ -200,8 +202,8 @@ def main():
     game = tomllib.loads((REPO / "game.toml").read_text(encoding="utf-8"))["game"]
     rom = Path(args.rom).read_bytes()
     rom_sha = hashlib.sha1(rom).hexdigest()
-    if rom_sha != game["sha1"]:
-        sys.exit(f"{args.rom} is {rom_sha}, not the ROM this build runs ({game['sha1']})")
+    if rom_sha != EUROPE_SHA1:
+        sys.exit(f"{args.rom} is {rom_sha}, not the original Europe ROM ({EUROPE_SHA1})")
     if args.patch:
         ext = vcdiff.decode(rom, Path(args.patch).read_bytes())
     else:

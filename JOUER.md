@@ -32,8 +32,8 @@ Télécharge la [dernière version](https://github.com/Jiplay/Starflight/release
 ## 3. Premier lancement
 
 Choisis ta ROM européenne (ou glisse-la sur l'icône du jeu). Le jeu la
-transforme lui-même en DQ9 Extended v1.0.2 (Internet requis, une seule fois)
-et s'en souvient. Une ROM déjà en Extended v1.0.2 marche aussi. Si ta ROM est
+transforme lui-même en DQ9 Extended v1.0.4 (Internet requis, une seule fois)
+et s'en souvient. Une ROM déjà en Extended v1.0.4 marche aussi. Si ta ROM est
 refusée, le message dit quoi faire.
 
 ## 4. Jouer à plusieurs
@@ -111,7 +111,7 @@ cartouche.
    (Intel Mac). On a Mac, drag the app to Applications; if it's blocked:
    **System Settings → Privacy & Security → Open Anyway**.
 3. **First launch**: pick your European ROM (or drop it on the icon). The game
-   turns it into DQ9 Extended v1.0.2 itself (Internet needed, once).
+   turns it into DQ9 Extended v1.0.4 itself (Internet needed, once).
 4. **Multiplayer**: on the same network, nothing to set up. Remote: both
    players set **Esc → General → Netplay → Online** (or **Online (relay)** if
    it won't connect), then one opens the Rapportal and the other joins from

@@ -5,7 +5,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov000"
-sha1 = "3800c03ab66cea9416f1be97eede72f255f4378e"
+sha1 = "3143b58a361ead4fb86e08930eae6fb6671b9ff2"
 
 [[hook]]
 address = 0x0215CE84      # mov r5, r0 (r0 = battle)

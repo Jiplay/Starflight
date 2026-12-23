@@ -9,9 +9,15 @@
    - Windows : `win-amd64-setup.exe` (ou le `.zip`, sans installation)
    - Mac avec puce Apple (M1, M2…) : `mac-arm64.dmg`
    - Mac Intel : `mac-amd64.dmg`
-   - Les fichiers `DQ9Extended-…` sont les mêmes, pour la mise à jour automatique des versions 0.1 : pas besoin de les télécharger.
 3. Lance le jeu et choisis ta ROM. Au premier lancement, Windows et macOS demandent une confirmation : le guide explique où cliquer.
 4. Multijoueur à distance : **Échap → Général → Netplay → En ligne** chez les deux joueurs.
+
+**Nouveautés** : DQ9 Extended passe de la v1.0.2 à la v1.0.4 (quête 188, deux nouveaux boss Legacy, corrections du menu Objets, des cartes au trésor et de la quête 125 : [détails](https://github.com/damien080505/DQ9-Extended/blob/main/CHANGELOG.md)).
+
+- **Avant de mettre à jour, sauvegarde dans une église** : les états rapides (F1–F12) des versions précédentes ne se chargent plus. Les sauvegardes normales sont conservées.
+- Ta ROM est mise à jour toute seule au premier lancement (Internet nécessaire, une fois).
+- Multijoueur : tous les joueurs doivent avoir cette version.
+- Encore peu testé : la quête 188 et ses boss. Un problème ? Ouvre un [ticket](https://github.com/Jiplay/Starflight/issues).
 
 Le jeu ne contient pas Dragon Quest IX : il faut posséder la cartouche. Projet de fans, non officiel.
 
@@ -20,5 +26,7 @@ Le jeu ne contient pas Dragon Quest IX : il faut posséder la cartouche. Projet 
 ---
 
 **Starflight** is DQ9 Extended {extended} as a native PC and Mac game. You need your own European Dragon Quest IX cartridge, dumped to a `.nds`; the game applies DQ9 Extended's official patch to it itself on first launch. Setup: [JOUER.md → Playing in English](https://github.com/Jiplay/Starflight/blob/main/JOUER.md#playing-in-english).
+
+**What's new**: DQ9 Extended goes from v1.0.2 to v1.0.4 (quest 188, two new Legacy bosses, fixes). Save at a church before updating: quick save states (F1–F12) from earlier versions no longer load; normal saves are kept. Your ROM is upgraded by itself on first launch (Internet needed, once). In multiplayer, everyone needs this version. Quest 188 and its bosses have had little testing.
 
 **Standalone project**, between [DQ9Recompiled](https://github.com/birabittoh/DQ9Recompiled) (birabittoh) and [DQ9 Extended](https://github.com/damien080505/DQ9-Extended) (damien080505): it is not an official version of either. It is provided as is, without any warranty, and grants no rights to Dragon Quest IX or DQ9 Extended.

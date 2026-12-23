@@ -10,7 +10,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9"
-sha1 = "64d485128457efa81479af156216af02d2ad8290"
+sha1 = "c60d821b7624919c0992e37f939cbd962a22ec2b"
 
 [[hook]]
 address = 0x02000FD8      # cmp r1, #0 ; bne 0x02001064  (r1 = ctx+0x7F72)
@@ -1176,3 +1176,15 @@ address = 0x020816C8      # movs r6, r0 (r0 = a text item's string, r7 = the ite
 mode = "arm"
 name = "Dq9FriendItemText"
 registers = ["r0", "r7"]
+
+# DQ9 Extended's call that it writes over the game's: see
+# dq9_arm9_ov032.toml. True: "bl 0x022A0E58", through a `bx r12` with lr =
+# the next instruction.
+# Handler: src/hooks/extended_patched_call.cpp.
+[[hook]]
+address = 0x0206D588      # bl 0x0206DFC0
+mode = "arm"
+name = "Dq9ExtendedPatchedCall"
+registers = ["r12", "lr"]
+on_true = "jump"
+jump_address = 0x0200171C # bx r12

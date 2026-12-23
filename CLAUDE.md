@@ -9,8 +9,8 @@ again: v0.1.x finds updates through GitHub's redirect from it.
 
 A static recompilation of Dragon Quest IX (Europe, YDQP) on ndsrecomp
 (`ext/ndsrecomp`) that builds **DQ9 Extended** (see below). `dq9.nds` in the
-root is the ROM the build checks: DQ9 Extended v1.0.2 (SHA-1
-44090ba0d2a46308057047dc72f5d74605700770), made from the Europe ROM
+root is the ROM the build checks: DQ9 Extended v1.0.4 (SHA-1
+be6b834e0d301cd650b0dffc5f74545461055db4), made from the Europe ROM
 (ff761d349709f329c8ac4bd0023fdce21861e8a1) with
 `python3.13 scripts/extended_rom.py --base <europe.nds> --out dq9.nds`.
 
@@ -92,11 +92,43 @@ a weekly workflow opens a `dq9-extended` issue when Extended moves on.
 
 Releases: a `v*` tag on `main` runs the fork's Release workflow
 (Windows, macOS; `Starflight-<tag>-<platform>` assets, which the app
-updates itself from, copies named `DQ9Extended-...` for v0.1.x, plus
-`Starflight-<tag>-win-amd64-setup.exe` from
-`scripts/windows-installer.iss`); a tag with a hyphen (`v0.1.0-rc1`) only builds
+updates itself from, plus `Starflight-<tag>-win-amd64-setup.exe` from
+`scripts/windows-installer.iss`; v0.2.0 was the last with copies named
+`DQ9Extended-...`, which v0.1.x needs to update itself); a tag with a hyphen (`v0.1.0-rc1`) only builds
 artifacts. CI reads the Europe ROM from the private repo
 `Jiplay/DQ9Recompiled-assets` (release `rom`, secret `ASSETS_TOKEN`) and
 patches it with `scripts/extended_rom.py`. Never push upstream's `v*` tags
 to `fork`. The player guide is `JOUER.md`. Multiplayer between two places goes through
 Netplay Online (upstream's lobby server, `game.toml` `[online]`).
+
+## Future: new content (idea, not started)
+
+Adding our own quests, characters and story. Studied 2026-12-19 by comparing
+`assets/YDQP` (Extended) with `assets/YDQP-europe-2026-11-20` (original);
+paths below are under their `data/data/`.
+
+- Extended is the worked example: 3 quests (185-187, "A Curious Creator"
+  first), 3 cutscenes (`event/ev16397`-`ev16399`), 14 files in
+  `pack_lv5/enemy.gp2`, NPCs, dialogue. It changed no file in `map/`.
+- Text and triggers: `scenario/<map>*.gp2`, `scenario/questmsg.gp2`,
+  `scenario/trigger<map>.bin` are record tables that
+  `scripts/dq9_text_table.py` and `scripts/l5_archive.py` read. There is no
+  general writer yet, and the trigger opcodes are not decoded.
+- NPCs: `scenario/<map>.npc` (NARC). Models: NARC holding BMD0/BCA0.
+- Quest ids: `scenario/questidtbl.bin`, 203 entries, 15 of them unassigned
+  (255) in Extended. Check that one is really unused before taking it.
+- Cutscenes: `event/*.gp2` hold compiled `SB2` scripts (`.stb`, 529 in all).
+  Writing new ones needs a disassembler and an assembler.
+- Difficulty, easiest first: text; monsters, items, skills; side quests and
+  NPCs; cutscenes; new maps (no example to copy: reuse existing ones).
+- Data-only changes should not need the banks rebuilt (untested). What the
+  game can't do goes in hooks.
+- Constraints: story progress needs save bytes nobody owns (see "Hooks and
+  what they own"); assume multiplayer needs the same content on both sides;
+  ship patches, never a ROM; ask Extended's author before reworking its
+  content; keep our content as sources reapplied at build time, since a new
+  Extended release can touch the same files.
+- Suggested order: one full side quest in an existing town (NPC, dialogue,
+  boss from an existing monster, reward), starting by decoding how Extended
+  built quest 185; then the cutscene tools; then a short chapter on existing
+  maps; new maps last.

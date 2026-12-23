@@ -35,10 +35,10 @@ a fan mod, and works on running it on the recompiled build.
 | | |
 |---|---|
 | DQ9Recompiled version | **v1.1.4+44**: its release v1.1.4 and the 44 commits after it |
-| DQ9 Extended version | **v1.0.2** (Europe), from Extended commit [`c415745`](https://github.com/damien080505/DQ9-Extended/commit/c4157453315d20387f5746e91a8041261eac3013) (2026-12-13) |
-| Reviewed up to | [`7b3fed7`](https://github.com/damien080505/DQ9-Extended/commit/7b3fed7109e07f9460996c1b2824aa353aace66a) (2026-12-14) |
-| Extended since then | [![commits since the reviewed one](https://img.shields.io/github/commits-since/damien080505/DQ9-Extended/7b3fed7109e07f9460996c1b2824aa353aace66a?label=new%20commits)](https://github.com/damien080505/DQ9-Extended/compare/7b3fed7109e07f9460996c1b2824aa353aace66a...main) [![last commit](https://img.shields.io/github/last-commit/damien080505/DQ9-Extended?label=last%20commit)](https://github.com/damien080505/DQ9-Extended/commits/main) |
-| Status | Played on Windows and macOS, multiplayer included, local and online; a v1.1.4 save carries over with its quests |
+| DQ9 Extended version | **v1.0.4** (Europe), from Extended commit [`ae34c71`](https://github.com/damien080505/DQ9-Extended/commit/ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7) (2026-12-22) |
+| Reviewed up to | [`ae34c71`](https://github.com/damien080505/DQ9-Extended/commit/ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7) (2026-12-23) |
+| Extended since then | [![commits since the reviewed one](https://img.shields.io/github/commits-since/damien080505/DQ9-Extended/ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7?label=new%20commits)](https://github.com/damien080505/DQ9-Extended/compare/ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7...main) [![last commit](https://img.shields.io/github/last-commit/damien080505/DQ9-Extended?label=last%20commit)](https://github.com/damien080505/DQ9-Extended/commits/main) |
+| Status | v1.0.4 played briefly on macOS (towns, a battle, the DQVC shop); quest 188 and its bosses not reached yet. v1.0.2 was played on Windows and macOS, multiplayer included, local and online |
 | Weekly check | [![DQ9 Extended watch](https://github.com/Jiplay/Starflight/actions/workflows/extended-watch.yml/badge.svg)](https://github.com/Jiplay/Starflight/actions/workflows/extended-watch.yml): opens an [issue](https://github.com/Jiplay/Starflight/issues?q=label%3Adq9-extended) when Extended has new commits |
 
 The source of these values is [`config/extended.toml`](config/extended.toml)

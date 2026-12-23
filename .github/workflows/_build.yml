@@ -31,7 +31,7 @@ env:
   ASSETS_REPO: ${{ vars.ASSETS_REPO }}
   ASSETS_RELEASE: ${{ vars.ASSETS_RELEASE }}
   ROM_PATH: dq9.nds
-  ROM_SHA1: 44090ba0d2a46308057047dc72f5d74605700770
+  ROM_SHA1: be6b834e0d301cd650b0dffc5f74545461055db4
   BASE_ROM_PATH: dq9-europe.nds
   BASE_ROM_SHA1: ff761d349709f329c8ac4bd0023fdce21861e8a1
   # Discord's Social SDK for Android Rich Presence (discord_partner_sdk.aar,

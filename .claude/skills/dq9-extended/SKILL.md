@@ -10,7 +10,7 @@ runs recompiled code that must match the ROM byte for byte, and its hooks
 assume Europe's addresses, free memory and spare save bytes. This skill finds
 what a new Extended release changes and what that breaks here.
 
-Read `references/v1.0.2-findings.md` first: what the last analysed release
+Read `references/v1.0.4-findings.md` first: what the last analysed release
 does, its save blocks, known false alarms, the fixed conflicts and the open
 porting work.
 
@@ -77,13 +77,13 @@ From the repo root, with Python 3.11+ (on macOS the default `python3` is
 ```sh
 /opt/homebrew/bin/python3.13 -I .claude/skills/dq9-extended/scripts/extended_diff.py \
   --patch build/extended-src/vX/eur.xdelta --out build/extended-diff/vX \
-  --baseline .claude/skills/dq9-extended/references/v1.0.2-report.json --disasm
+  --baseline .claude/skills/dq9-extended/references/v1.0.4-report.json --disasm
 ```
 
 ```powershell
 py -3.13 -I .claude\skills\dq9-extended\scripts\extended_diff.py `
   --patch build\extended-src\vX\eur.xdelta --out build\extended-diff\vX `
-  --baseline .claude\skills\dq9-extended\references\v1.0.2-report.json --disasm
+  --baseline .claude\skills\dq9-extended\references\v1.0.4-report.json --disasm
 ```
 
 `--disasm` needs LLVM's `clang` and `llvm-objdump`: found on PATH, or
@@ -120,6 +120,17 @@ The checks know what this repo owns from constants at the top of
 `extended_diff.py` (`OWNED_RAM`, `OWNED_SAVE`). If the repo moves the quest
 list, the title RAM window or adds another owner of spare save bytes or free
 memory, update them there in the same change.
+
+After re-pinning and building, run `scripts/check_entries.py
+build/extended-diff/vX`: code entered only through another overlay's data is
+missed by the scan and halts the game, and so does code that Extended
+rewrites at runtime (SELFMOD). Also compare Extended's ov29 tail:
+`jump_address` in `config/hooks/dq9_arm9_ov029.toml` points into it. When
+updating the ROM, set `assets/YDQP` aside: the build only unpacks `dq9.nds`
+when that folder is missing. Add the previous release to `[[game.rom_patches]]`
+in game.toml, so players' unpacked ROMs are upgraded. `ROM_SHA1` in
+`.github/workflows/_build.yml` changes too, and the "Nouveautés" / "What's
+new" of `.github/extended-release.md`.
 
 ## 5. Fixing a conflict
 

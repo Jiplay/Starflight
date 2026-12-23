@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ext" / "ndsrecomp"
 import nds_folder  # noqa: E402
 
 
-EXPECTED_ROM_SHA1 = "44090ba0d2a46308057047dc72f5d74605700770"  # DQ9 Extended v1.0.2 (EUR)
+EXPECTED_ROM_SHA1 = "be6b834e0d301cd650b0dffc5f74545461055db4"  # DQ9 Extended v1.0.4 (EUR)
 EXPECTED_ROM_SIZE = 512 * 1024 * 1024
 EXPECTED_GAME_CODE = b"YDQP"
 EXPECTED_REVISION = 0
@@ -146,6 +146,14 @@ def write_overlay_config(
 DS_MAIN_RAM_LIMIT = 0x03000000
 
 
+# Code reached only through a pointer in another overlay's data, which the
+# scan of one image cannot see.
+EXTRA_ENTRIES = {
+    # DQ9 Extended v1.0.4: ov24's battle table (0x021FF520) points here
+    # instead of 0x021DB5EC; it hands the new bosses to ov11.
+    32: (0x022A20EC,),
+}
+
 MODULE_PARAMS_MAGIC = struct.pack("<II", 0xDEC00621, 0x2106C0DE)
 MODULE_PARAMS_MAGIC_OFFSET = 0x1C
 MODULE_PARAMS_COMPRESSED_END = 0x14
@@ -240,6 +248,7 @@ def main() -> int:
                       f"called at {', '.join(f'0x{t:08X}' for t in tail)}")
             print(f"overlay {oid}: decrypted {len(report['stubs'])} protected "
                   f"functions and {len(report['stage1_regions'])} stage 1 regions")
+        entries = sorted(set(entries) | set(EXTRA_ENTRIES.get(oid, ())))
         write_if_changed(overlays_dir / fn, data)
         if int(ov.ramAddress) < DS_MAIN_RAM_LIMIT:
             write_overlay_config(overlays_dir / f"arm9_overlay_{oid:03d}.toml",

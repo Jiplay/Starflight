@@ -4,7 +4,7 @@ version = 1
 
 [program]
 bank = "dq9_arm9_ov017"
-sha1 = "8a23f51ea26c0c7d5396dbde5d99073332ecdf06"
+sha1 = "9cf9f913fe54ac448ef5e5c089600ad1625d90f6"
 
 # The interaction prompt (the icon shown when the player can talk to an NPC
 # or check an object). ov17 0x0219B33C keeps the best target's icon index at
