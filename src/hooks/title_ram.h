@@ -8,7 +8,8 @@
 //     [0x001400, 0x002000)  added monsters' words (extra_monsters.cpp)
 //     [0x00C800, 0x010000)  the monster list with them (extra_monsters.cpp)
 //   [0x2B0000, 0x30F000)  outfit figures' models (outfit_figures.cpp)
-//   [0x30F000, 0x310000)  accepted quests past 8 (quest_limit.cpp)
+//   [0x30F000, 0x30FF00)  accepted quests past 8 (quest_limit.cpp)
+//   [0x30FF00, 0x310000)  the background save under way (close_guard.cpp)
 //   [0x310000, 0x38C000)  field monsters' battle models (detailed_models.cpp)
 //   [0x38C000, 0x3D8000)  the party's detailed models (detailed_characters.cpp)
 //   [0x3D8000, 0x400000)  the field monsters' texture page (detailed_models.cpp)
@@ -45,9 +46,12 @@ constexpr uint32_t kOutfits = kInnGuestsEnd;
 constexpr uint32_t kOutfitsEnd = kBase + 0x30F000u;
 
 constexpr uint32_t kQuests = kOutfitsEnd;
-constexpr uint32_t kQuestsEnd = kBase + 0x310000u;
+constexpr uint32_t kQuestsEnd = kBase + 0x30FF00u;
 
-constexpr uint32_t kDetailedModels = kQuestsEnd;
+constexpr uint32_t kSaveRun = kQuestsEnd;
+constexpr uint32_t kSaveRunEnd = kBase + 0x310000u;
+
+constexpr uint32_t kDetailedModels = kSaveRunEnd;
 constexpr uint32_t kDetailedModelsEnd = kBase + 0x38C000u;
 
 constexpr uint32_t kParty = kDetailedModelsEnd;

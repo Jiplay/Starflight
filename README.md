@@ -36,7 +36,7 @@ a fan mod, and works on running it on the recompiled build.
 
 | | |
 |---|---|
-| DQ9Recompiled version | **v1.1.4+44**: its release v1.1.4 and the 44 commits after it |
+| DQ9Recompiled version | **v1.2.1** |
 | DQ9 Extended version | **v1.0.4** (Europe), from Extended commit [`ae34c71`](https://github.com/damien080505/DQ9-Extended/commit/ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7) (2026-12-22) |
 | Reviewed up to | [`ae34c71`](https://github.com/damien080505/DQ9-Extended/commit/ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7) (2026-12-23) |
 | Extended since then | [![commits since the reviewed one](https://img.shields.io/github/commits-since/damien080505/DQ9-Extended/ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7?label=new%20commits)](https://github.com/damien080505/DQ9-Extended/compare/ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7...main) [![last commit](https://img.shields.io/github/last-commit/damien080505/DQ9-Extended?label=last%20commit)](https://github.com/damien080505/DQ9-Extended/commits/main) |

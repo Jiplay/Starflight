@@ -820,6 +820,9 @@ NDS_TITLE_HOOK bool Dq9LanguageReloadField(uint32_t* r0, uint32_t* r1, uint32_t*
                                            uint32_t* r3, uint32_t* r10, uint32_t* r12,
                                            uint32_t* lr) {
     FieldDriver& d = g_driver;
+    // A new pass with a call still out: a savestate loaded meanwhile took the
+    // game back to before it.
+    if (d.active && *lr == kFieldLoopSwapReturn) d = FieldDriver{};
     if (d.active) {
         if (auto then = std::move(d.then)) then(*r0);
     } else {

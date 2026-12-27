@@ -29,6 +29,7 @@
 #include <functional>
 #include <cstdio>
 #include <mutex>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -38,10 +39,13 @@
 #include "lang.h"
 #include "sjis.h"
 #include "title_hooks.h"
+#include "title_ram.h"
 #include "title_settings.h"
 
 void Dq9FieldCall(uint32_t target, std::vector<uint32_t> args,
                   std::function<void(uint32_t r0)> then);  // language.cpp
+
+void Dq9FieldCallsDrop();  // language.cpp
 
 namespace {
 
@@ -488,9 +492,33 @@ SaveRun g_run = SaveRun::Idle;
 bool g_run_for_close = false;
 uint32_t g_state_block = 0;
 
-void SaveDone() {
+// The save under way, also in title RAM: a savestate loaded meanwhile takes the
+// game back to where there is no such save, or another one, and all of the above
+// is about a game that is gone. Going on with it would release the card's lock
+// under the game's own next save, which stops the game (OS_Terminate from
+// 0x020CFDC0).
+constexpr uint32_t kRunToken = dq9::title_ram::kSaveRun;
+uint32_t g_run_token = 0;
+
+void MarkRun() {
+    if (g_run_token == 0) g_run_token = std::random_device{}();
+    if (++g_run_token == 0) ++g_run_token;
+    if (dq9::title_ram::Map()) bus_write_u32(kRunToken, g_run_token);
+}
+
+void EndRun() {
     g_run = SaveRun::Idle;
     g_state_block = 0;
+    if (nds_bus_title_ram_contains(kRunToken)) bus_write_u32(kRunToken, 0u);
+}
+
+bool RunLost() {
+    return g_run != SaveRun::Idle && nds_bus_title_ram_contains(kRunToken) &&
+           bus_read_u32(kRunToken) != g_run_token;
+}
+
+void SaveDone() {
+    EndRun();
     if (g_run_for_close) {
         nds_close_prompt_ready();
     } else {
@@ -521,20 +549,36 @@ struct Watch {
 };
 Watch g_watch;
 
-// The save asked for cannot be made any more, a battle or a visit to another
-// player having started since: the close prompt asks again without it, the
-// autosave waits for its end.
-void SaveRefused() {
-    std::fprintf(stderr, "[%s] no save in a battle or as a guest\n",
-                 g_run_for_close ? "close" : "autosave");
-    g_run = SaveRun::Idle;
-    g_state_block = 0;
+// The save under way ends unmade: the close prompt asks again without it, the
+// autosave is due again.
+void SaveDue() {
+    EndRun();
     if (g_run_for_close) {
         nds_close_prompt_save_refused();
     } else {
         nds_save_badge_hide();
         g_watch.due = true;
     }
+}
+
+// The save asked for cannot be made any more, a battle or a visit to another
+// player having started since: the close prompt asks again without it, the
+// autosave waits for its end.
+void SaveRefused() {
+    std::fprintf(stderr, "[%s] no save in a battle or as a guest\n",
+                 g_run_for_close ? "close" : "autosave");
+    SaveDue();
+}
+
+// A savestate was loaded with a save under way: nothing of it is left in the
+// game, so its calls are dropped and it is due again. Between two passes, or
+// before one's calls are planned.
+void DropLostRun() {
+    if (!RunLost()) return;
+    std::fprintf(stderr, "[%s] save given up: a savestate was loaded\n",
+                 g_run_for_close ? "close" : "autosave");
+    Dq9FieldCallsDrop();
+    SaveDue();
 }
 
 // Due after a battle, a step of the story or of a quest or a change of map, and
@@ -585,12 +629,11 @@ const bool kRegistered = (nds_close_prompt_set(&Dq9ClosePrompt),
 
 }  // namespace
 
-void Dq9FieldCallsDrop();  // language.cpp
-
 // Every frame's guest state (the pad update's hook, mouse_menus.cpp, with
 // whether a message box is up), for the prompter above and the autosave.
 void Dq9CloseGuard(bool box_up) {
     dq9::SampleBattle();
+    DropLostRun();
     const bool running = dq9::GameModeRunning();
     const bool title = !running || dq9::TitleScreen();
     const uint64_t now = nds_event_counts().vblank9;
@@ -631,7 +674,7 @@ constexpr uint32_t kBackupIdle = 0x02108DFCu;
 // wait on it forever. Not while a step runs: a job the step waits for itself
 // releases its lock there.
 NDS_TITLE_HOOK bool Dq9BackupJobDone() {
-    return g_run == SaveRun::Stepping && bus_read_u8(kBackupIdle) == 0u;
+    return g_run == SaveRun::Stepping && !RunLost() && bus_read_u8(kBackupIdle) == 0u;
 }
 
 // 0x02075CC8, at its entry: a lock already released is not released again
@@ -648,7 +691,7 @@ constexpr uint32_t kCardPresent = 0x020F0DC8u;
 // True when a read or write of the backup is the quick save's, done here
 // on the save memory: during one of its steps, to the card itself.
 bool NativeBackupAccess(uint32_t offset, uint32_t size, const uint8_t** save) {
-    if (g_run != SaveRun::StepQueued) return false;
+    if (g_run != SaveRun::StepQueued || RunLost()) return false;
     if (bus_read_u32(kBackupImage) != 0u || bus_read_u8(kCardPresent) == 0u) return false;
     uint32_t total = 0;
     bool dirty = false;
@@ -717,6 +760,7 @@ void QueueSaveStep() {
 // save asked for, by the prompt or the autosave, a step of the game's own code
 // at a time.
 void Dq9CloseSavePlan() {
+    DropLostRun();
     switch (g_run) {
         case SaveRun::Idle: {
             const bool close = g_save_requested.exchange(false, std::memory_order_acq_rel);
@@ -729,6 +773,7 @@ void Dq9CloseSavePlan() {
             }
             if (!close) nds_save_badge_show(BadgeLook());
             g_run = SaveRun::Allocating;
+            MarkRun();
             Dq9FieldCall(kHeapAlloc, {kHeap, 8u}, [](uint32_t block) {
                 if (block == 0) {
                     SaveDone();
