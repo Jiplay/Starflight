@@ -1505,3 +1505,13 @@ address = 0x02010208      # pop {r3, r4, r5, pc} (r4 = the context, times set)
 mode = "arm"
 name = "Dq9BattleSpeedTime"
 registers = ["r4"]
+
+# The wireless signal icon (handler src/hooks/link_icon.cpp): never drawn by
+# the game, the runner shows it in the window's corner when the link is bad.
+[[hook]]
+address = 0x020946A4      # ldrb r1, [r4, #0x3c8] (r0 = the signal level)
+mode = "arm"
+name = "Dq9LinkIcon"
+registers = ["r0", "r4", "r5"]
+action = "jump"
+jump_address = 0x02094700 # add sp, sp, #0x20 ; pop
