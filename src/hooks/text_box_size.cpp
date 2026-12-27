@@ -9,7 +9,8 @@
 // never above 1: a window smaller than that shows the UI as on the DS.
 // Everything scales about the screen centre (DS x 128, y 96), so the layout
 // between the windows stays as on the DS and the UI stays in the middle of
-// the scene. "Scale with window" turns it off. The netplay chat overlay
+// the scene; only the battle's plain text keeps near the bottom edge.
+// "Scale with window" turns it off. The netplay chat overlay
 // (chat_overlay.h) takes the same scale.
 //
 // DQ9 draws its windows in two ways, handled separately below:
@@ -188,13 +189,30 @@ void ScaleAboutPoint(int32_t ax, int32_t ay) {
 // list would shrink twice.
 int g_wrap_depth = 0;
 
+// The battle's messages ("A group of ... appears!") are plain text with no
+// box: 0x021DD8A8 (the opening one) and 0x02092E1C clear the manager's box
+// flag and move the text down to the rect (2, 146, 252, 74). Not in a view
+// taller than wide, where the commands screen stands at the bottom.
+bool BattleCaption(uint32_t manager) {
+    return dq9::InBattle() && dq9::PlainMessage(manager) &&
+           nds_title_wide_height() <= nds_title_wide_width();
+}
+
 }  // namespace
 
 // Before each `bl 0x02066D00` in 0x020444F0 (r4 = message manager): push the
-// position matrix and scale the window about the centre.
-NDS_TITLE_HOOK void Dq9TextBoxBegin(uint32_t*) {
+// position matrix and scale the window about the centre, or a battle's plain
+// text about a point near the bottom edge, so it stays under the monsters
+// with some room below it.
+// manager is null for a choice window drawn on its own.
+NDS_TITLE_HOOK void Dq9TextBoxBegin(uint32_t* manager) {
+    constexpr int kCaptionY = 176;
     bus_write_u32(kMtxPush, 0);
-    if (g_wrap_depth++ == 0) ScaleAboutCentre();
+    if (g_wrap_depth++ != 0) return;
+    if (manager && BattleCaption(*manager))
+        ScaleAboutPoint(kAnchorX * kOne, kCaptionY * kOne);
+    else
+        ScaleAboutCentre();
 }
 
 // The interaction prompt: the icon shown when the player can talk to an NPC

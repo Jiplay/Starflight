@@ -43,7 +43,8 @@
 // While the party uses one of the abilities the quests' scrolls give (the
 // last of each skill line: Gigagash, Big Banga...) or a Co-op de Grace, all of
 // that fades out and comes back when the animation is over
-// (ShowcaseActionPlaying).
+// (ShowcaseActionPlaying). They are not there either until the battle's
+// opening message is gone (OpeningMessage).
 //
 // The panels come from the battle's panel manager, ctrl+14176 (ov000
 // 0x02160F08), ctrl being *(*(*(0x020F33D8) + 0x3718) + 1708) (as ov000
@@ -484,22 +485,37 @@ bool ShowcaseActionPlaying() {
     return InMainRam(source, 34) && bus_read_u16(source + 32) <= 3;
 }
 
+// The battle's opening message ("A group of ... appears!") is still to come
+// or on screen. The byte ctrl+3765 is set with the battle (0x021604AC) and
+// cleared when overlay 26 opens the message (0x021D9D48); the game opens the
+// commands only once it is closed. Overlay 25 plays the actions: nothing is
+// hidden for its messages.
+bool OpeningMessage() {
+    constexpr uint32_t kBattleSlot = 3, kPending = 3765;
+    constexpr int kActionOverlay = 25, kCommandOverlay = 26;
+    const int overlay = dq9::LoadedOverlay(kBattleSlot);
+    if (overlay == kActionOverlay) return false;
+    const uint32_t ctrl = BattleCtrl(kPending + 1);
+    if (ctrl && bus_read_u8(ctrl + kPending) != 0) return true;
+    return overlay == kCommandOverlay && dq9::PlainMessageUp();
+}
+
 std::atomic<bool> g_hide_hud_at_swap{false};
 
 // How much of the battle's panels to show, 0..255: fades out while a
-// ShowcaseAction plays and back in after it. Once per presented frame, on the
-// frontend thread.
+// ShowcaseAction plays or the opening message is up, and back in after it.
+// Once per presented frame, on the frontend thread.
 uint32_t HudShown() {
     using Clock = std::chrono::steady_clock;
-    constexpr float kFadeSeconds = 0.2f;
+    constexpr float kFadeOutSeconds = 0.2f, kFadeInSeconds = 0.12f;
     static float shown = 1.0f;
     static Clock::time_point last = Clock::now();
     const Clock::time_point now = Clock::now();
-    const float step =
-        std::chrono::duration<float>(now - last).count() / kFadeSeconds;
+    const float seconds = std::chrono::duration<float>(now - last).count();
     last = now;
     shown = g_hide_hud_at_swap.load(std::memory_order_relaxed)
-        ? std::max(shown - step, 0.0f) : std::min(shown + step, 1.0f);
+        ? std::max(shown - seconds / kFadeOutSeconds, 0.0f)
+        : std::min(shown + seconds / kFadeInSeconds, 1.0f);
     return uint32_t(std::lround(shown * 255));
 }
 
@@ -1038,7 +1054,8 @@ void SampleScreenLayout() {
         g_wide_at_swap.store(wide, std::memory_order_relaxed);
     }
     const BattleHud hud = battle ? ReadBattleHud() : BattleHud{};
-    g_hide_hud_at_swap.store(battle && !hud.tall && ShowcaseActionPlaying(),
+    g_hide_hud_at_swap.store(battle && (OpeningMessage() ||
+                                        (!hud.tall && ShowcaseActionPlaying())),
                              std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(g_hud_mutex);
     g_hud = hud;
