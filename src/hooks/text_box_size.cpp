@@ -17,6 +17,7 @@
 //     engine, in a pixel-space pass (field and battle).
 //   * 2D: the message manager in 2D mode and the camp menu draw into the
 //     main engine's text BGs.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -235,6 +236,157 @@ NDS_TITLE_HOOK void Dq9InteractPromptTouch(uint32_t* x, uint32_t* y,
     };
     unscale(x, anchorX);
     unscale(y, anchorY);
+}
+
+// The field's Menu button (see config/hooks/dq9_arm9_ov017.toml), a 32x32
+// sprite the player can drag around. The game keeps its corner in two bytes,
+// on the DS screen; its true place is kept here instead, so it can go
+// anywhere on a widened view, and the bytes follow it as far as they reach.
+// When they are not what was written last, the game has put the button back
+// (entering the field) and its place is taken again.
+//
+// The map drawn over the field (dq9::FieldMapRect) takes the touches on it,
+// so the button is kept off it, and inside the view. That is worked out from
+// the place the player chose each time: the button moves aside when the map
+// or the window changes and goes back when there is room again.
+namespace {
+
+struct ButtonPoint {
+    double x, y;
+};
+
+constexpr int kMenuButtonHalf = 16;
+// The furthest the game's own drag lets the corner go.
+constexpr int kMenuButtonMaxX = 256 - 2 * kMenuButtonHalf;
+constexpr int kMenuButtonMaxY = 192 - 2 * kMenuButtonHalf;
+
+ButtonPoint g_button{};  // its centre, native DS pixels
+int g_button_left = -1, g_button_top = -1;  // the bytes written last
+
+// Takes the button's place from the game's bytes when the game moved it.
+void SyncMenuButton(int left, int top) {
+    if (left == g_button_left && top == g_button_top) return;
+    g_button_left = left;
+    g_button_top = top;
+    g_button = {double(left + kMenuButtonHalf), double(top + kMenuButtonHalf)};
+}
+
+// Half the button's size as drawn.
+double MenuButtonReach() {
+    return double(kMenuButtonHalf) * TextBoxScale() / kOne;
+}
+
+// Where the button shows: its place, kept in the view and off the map.
+ButtonPoint MenuButtonCentre() {
+    const double reach = MenuButtonReach();
+    const int width = nds_title_wide_width(), height = nds_title_wide_height();
+    const double x0 = -((width - 256) / 2) + reach;
+    const double y0 = -((height - 192) / 2) + reach;
+    const double x1 = x0 + width - 2 * reach, y1 = y0 + height - 2 * reach;
+    const ButtonPoint c{std::clamp(g_button.x, x0, x1),
+                        std::clamp(g_button.y, y0, y1)};
+    double mx0, my0, mx1, my1;
+    if (!dq9::FieldMapRect(&mx0, &my0, &mx1, &my1)) return c;
+    mx0 -= reach;
+    my0 -= reach;
+    mx1 += reach;
+    my1 += reach;
+    if (c.x <= mx0 || c.x >= mx1 || c.y <= my0 || c.y >= my1) return c;
+    // Out by the nearest side of the map with room for it in the view.
+    const ButtonPoint sides[] = {
+        {mx0, c.y}, {mx1, c.y}, {c.x, my0}, {c.x, my1}};
+    ButtonPoint best = c;
+    double nearest = 1e9;
+    for (const ButtonPoint& side : sides) {
+        if (side.x < x0 || side.x > x1 || side.y < y0 || side.y > y1) continue;
+        const double d = std::abs(side.x - c.x) + std::abs(side.y - c.y);
+        if (d < nearest) {
+            nearest = d;
+            best = side;
+        }
+    }
+    return best;
+}
+
+// The pen, given the guest's at these stack addresses: on a widened view the
+// pointer's own point, which the guest's touch only follows (at the press,
+// where it was pressed).
+ButtonPoint MenuButtonPen(uint32_t x_at, uint32_t y_at, bool press) {
+    int px = 0, py = 0, qx = 0, qy = 0;
+    if (nds_title_touch_stick_points(&px, &py, &qx, &qy))
+        return press ? ButtonPoint{double(px), double(py)}
+                     : ButtonPoint{double(qx), double(qy)};
+    return {double(static_cast<int32_t>(bus_read_u32(x_at))),
+            double(static_cast<int32_t>(bus_read_u32(y_at)))};
+}
+
+// Answers the game's test of the pen against its own 32x32 rect: the pen
+// becomes the rect's centre when it is on the button as drawn, a point off
+// the screen when it is not.
+void MenuButtonTouch(uint32_t x_at, uint32_t y_at, uint32_t left_at,
+                     uint32_t top_at, bool press) {
+    constexpr int32_t kMiss = -1000;
+    const int left = bus_read_u8(left_at), top = bus_read_u8(top_at);
+    SyncMenuButton(left, top);
+    const ButtonPoint pen = MenuButtonPen(x_at, y_at, press);
+    const ButtonPoint c = MenuButtonCentre();
+    const double reach = MenuButtonReach();
+    const bool hit =
+        std::abs(pen.x - c.x) < reach && std::abs(pen.y - c.y) < reach;
+    bus_write_u32(x_at, static_cast<uint32_t>(
+                            hit ? left + kMenuButtonHalf : kMiss));
+    bus_write_u32(y_at, static_cast<uint32_t>(
+                            hit ? top + kMenuButtonHalf : kMiss));
+}
+
+}  // namespace
+
+NDS_TITLE_HOOK void Dq9MenuButton(uint32_t* sprite) {
+    const uint32_t x_at = *sprite + 0x1C, y_at = *sprite + 0x20;
+    SyncMenuButton(static_cast<int32_t>(bus_read_u32(x_at)) >> 12,
+                   static_cast<int32_t>(bus_read_u32(y_at)) >> 12);
+    const ButtonPoint c = MenuButtonCentre();
+    int32_t x = static_cast<int32_t>(std::lround(c.x * kOne));
+    int32_t y = static_cast<int32_t>(std::lround(c.y * kOne));
+    // Whole pixels at the DS's size, as the game has it.
+    if (TextBoxScale() >= kOne) {
+        x = static_cast<int32_t>(std::lround(c.x)) * kOne;
+        y = static_cast<int32_t>(std::lround(c.y)) * kOne;
+    }
+    bus_write_u32(x_at, static_cast<uint32_t>(x - kMenuButtonHalf * kOne));
+    bus_write_u32(y_at, static_cast<uint32_t>(y - kMenuButtonHalf * kOne));
+    ScaleAboutPoint(x, y);
+}
+
+NDS_TITLE_HOOK void Dq9MenuButtonPress(uint32_t* tops, uint32_t* lefts,
+                                       uint32_t* index, uint32_t* sp) {
+    MenuButtonTouch(*sp + 0x1C, *sp + 0x18, *lefts + *index, *tops + *index,
+                    true);
+}
+
+NDS_TITLE_HOOK void Dq9MenuButtonHeld(uint32_t* tops, uint32_t* lefts,
+                                      uint32_t* index, uint32_t* sp) {
+    MenuButtonTouch(*sp + 0x14, *sp + 0x10, *lefts + *index, *tops + *index,
+                    false);
+}
+
+// left, top: the bytes the game is about to store.
+NDS_TITLE_HOOK void Dq9MenuButtonDrag(uint32_t* left, uint32_t* top,
+                                      uint32_t* sp) {
+    // Halfway to the pen, a little below and right of it, as the game does.
+    const double offset = 4.0 * TextBoxScale() / kOne;
+    const ButtonPoint pen = MenuButtonPen(*sp + 0x14, *sp + 0x10, false);
+    const ButtonPoint c = MenuButtonCentre();
+    g_button = {(c.x + pen.x + offset) / 2, (c.y + pen.y + offset) / 2};
+    g_button = MenuButtonCentre();
+    g_button_left = std::clamp(
+        static_cast<int>(std::lround(g_button.x)) - kMenuButtonHalf, 0,
+        kMenuButtonMaxX);
+    g_button_top = std::clamp(
+        static_cast<int>(std::lround(g_button.y)) - kMenuButtonHalf, 0,
+        kMenuButtonMaxY);
+    *left = static_cast<uint32_t>(g_button_left);
+    *top = static_cast<uint32_t>(g_button_top);
 }
 
 // Icons the field draws over a world point (the harvest spot's sprite, among
@@ -458,8 +610,9 @@ NDS_TITLE_HOOK void Dq9WindowLayers() {
         nds_gpu2d_set_fixed_size_layers(kWindowBgs, static_cast<float>(scale),
                                         kAnchorX, kAnchorY);
         // The touchscreen's Menu button (top right) is not part of the
-        // scaled layers: it stays where it is drawn, so a click there must
-        // not be mapped back through the scale. The corner is generous; the
+        // scaled layers: it shrinks in place and maps its own touch
+        // (Dq9MenuButton), so a click there must not be mapped back through
+        // the layers' scale. The corner is generous; the
         // frontend only honours it where the scaled UI is not shown.
         nds_title_set_unscaled_touch_rect(176, 0, 256, 40);
         // With no 2D window up (the field walk) the whole touchscreen is

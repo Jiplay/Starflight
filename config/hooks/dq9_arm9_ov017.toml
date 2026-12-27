@@ -30,6 +30,41 @@ mode = "arm"
 name = "Dq9InteractPromptTouch"
 registers = ["r5", "r4", "r3", "sp"]
 
+# The field's Menu button (the wing with "X Menu", top right): sprite 0 of the
+# same array (field+0x2B90), 32x32 px. 0x0219AD84 puts it at the bytes
+# field+0x3634 (x) / +0x3646 (y), (212, 8) to begin with, and draws it with
+# 0x02047564 in its own push/pop. 0x0219A6B8 tests the touch against that
+# rect, at the press and while held (state field+0x3658: 1 = pressed, 2 =
+# dragged along): x at r6 + r9, y at r5 + r9, the pen on the stack; a drag
+# moves it halfway to the pen each frame. The bytes only reach the DS screen,
+# so the handlers keep the button's true place, anywhere on a widened view and
+# off the map drawn over it: the first hook draws it there, scaled about its
+# centre, the next two answer the touch tests, the last moves it.
+# Handlers: src/hooks/text_box_size.cpp.
+[[hook]]
+address = 0x0219AFE4      # bl 0x02047564 (r0 = sprite, after the push)
+mode = "arm"
+name = "Dq9MenuButton"
+registers = ["r0"]
+
+[[hook]]
+address = 0x0219A814      # ldrb r2, [r6, r9] (press: x [sp+0x1C], y [sp+0x18])
+mode = "arm"
+name = "Dq9MenuButtonPress"
+registers = ["r5", "r6", "r9", "sp"]
+
+[[hook]]
+address = 0x0219A8BC      # ldrb r2, [r6, r9] (held: x [sp+0x14], y [sp+0x10])
+mode = "arm"
+name = "Dq9MenuButtonHeld"
+registers = ["r5", "r6", "r9", "sp"]
+
+[[hook]]
+address = 0x0219A95C      # strb r0, [r6, r9] ; strb r1, [r5, r9] (dragged: x [sp+0x14], y [sp+0x10])
+mode = "arm"
+name = "Dq9MenuButtonDrag"
+registers = ["r0", "r1", "sp"]
+
 # Icons drawn over a world point (the sprite shown at a harvest spot, among
 # others): each site stores the projected position at sprite+0x1C/+0x20, then
 # calls 0x020473D8(sprite, 1), which pushes and pops by itself. Begin (before

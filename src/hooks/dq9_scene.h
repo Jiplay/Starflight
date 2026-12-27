@@ -403,4 +403,9 @@ inline bool FullScreenPage() {
 // (text_box_size.cpp).
 double UiScale();
 
+// The map drawn over the field's corner, in native DS pixels of the main
+// screen (outside 0..255 x 0..191 on a widened view); false while none is
+// (screen_layouts.cpp).
+bool FieldMapRect(double* x0, double* y0, double* x1, double* y1);
+
 }  // namespace dq9

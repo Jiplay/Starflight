@@ -888,6 +888,18 @@ bool FrameDrawn(const uint32_t* pixels, int width, int x0, int y0, int x1) {
     return false;
 }
 
+// The map over the field, as last presented: its size (percent of the DS
+// screen) and when, in ms. The frontend stops asking for it when the second
+// screen is hidden or elsewhere, so an old one means none.
+std::atomic<int> g_map_percent{0};
+std::atomic<int64_t> g_map_shown_ms{0};
+
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
 // screen: the LCD the inset shows. The field puts the 3D on the bottom LCD,
 // so its inset is the top one; the battle the other way round.
 int InsetOverlay(int screen, const uint32_t* pixels, int width,
@@ -898,7 +910,10 @@ int InsetOverlay(int screen, const uint32_t* pixels, int width,
         return 0;
     if (screen == 0) {
         SeeThrough(pixels, width, out, Fill(kMapOpacityId));
-        return OverPercent(kMapPercent);
+        const int percent = OverPercent(kMapPercent);
+        g_map_percent.store(percent, std::memory_order_relaxed);
+        g_map_shown_ms.store(NowMs(), std::memory_order_relaxed);
+        return percent;
     }
     if (!g_battle_at_swap.load(std::memory_order_relaxed)) return 0;
     BattleHud hud;
@@ -967,6 +982,28 @@ NDS_TITLE_HOOK void Dq9WideMonsterCount(uint32_t* r9) {
 }
 
 namespace dq9 {
+
+// The same rect as the frontend's (frontend_window_size.h,
+// nds_single_layout): in a corner of the view, two pixels off its edges.
+bool FieldMapRect(double* x0, double* y0, double* x1, double* y1) {
+    constexpr int64_t kStaleMs = 500;
+    if (g_battle_at_swap.load(std::memory_order_relaxed) ||
+        !g_over_at_swap.load(std::memory_order_relaxed) ||
+        nds_title_setting_value(kSecondScreenOverId) != kOver ||
+        NowMs() - g_map_shown_ms.load(std::memory_order_relaxed) > kStaleMs)
+        return false;
+    const int percent = g_map_percent.load(std::memory_order_relaxed);
+    const int view_w = nds_title_wide_width();
+    const int view_h = nds_title_wide_height();
+    const double w = 256.0 * percent / 100, h = 192.0 * percent / 100;
+    const double margin = percent < 100 ? 2.0 : 0.0;
+    const int corner = nds_title_setting_value(kMapCornerId);
+    *x0 = (corner & 1 ? view_w - w - margin : margin) - (view_w - 256) / 2;
+    *y0 = (corner & 2 ? margin : view_h - h - margin) - (view_h - 192) / 2;
+    *x1 = *x0 + w;
+    *y1 = *y0 + h;
+    return true;
+}
 
 void SampleScreenLayout() {
     g_title_at_swap.store(TitleScreen(), std::memory_order_relaxed);
