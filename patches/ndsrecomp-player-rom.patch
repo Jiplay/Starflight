@@ -2,14 +2,14 @@ diff --git a/runner/CMakeLists.txt b/runner/CMakeLists.txt
 index 2e825ea..433d2cb 100644
 --- a/runner/CMakeLists.txt
 +++ b/runner/CMakeLists.txt
-@@ -831,6 +831,7 @@ cmake_language(CALL ${NDS_RUNNER_TARGET_KIND} nds_runner ${NDS_RUNNER_TARGET_TYP
+@@ -851,6 +851,7 @@
      src/player_launch.cpp
      src/rom_folder.cpp
      src/release_recipe.cpp
 +    src/vcdiff.cpp
      src/progress.cpp
      src/log_file.cpp
-     src/relative_mouse_touch.cpp
+     src/screenshot.cpp
 diff --git a/runner/src/frontend.h b/runner/src/frontend.h
 index 12edb83..f61a114 100644
 --- a/runner/src/frontend.h

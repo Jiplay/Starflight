@@ -260,6 +260,22 @@ address = 0x0205CB5C      # add sp, sp, #0x28 (single exit)
 mode = "arm"
 name = "Dq9TextBoxEnd"
 
+# The icon rising from a searched blue chest: 0x02016128 projects the chest to
+# the screen, stores the sprite's position minus (12, 40 + rise) px at
+# +0x1C / +0x20 and draws it with 0x020473D8, as the field's other world icons
+# (dq9_arm9_ov017.toml). 0x02016470 is also where the draws it skips branch
+# to; Dq9WorldIconEnd pops only after a Begin.
+[[hook]]
+address = 0x0201646C      # bl 0x020473D8 (r0 = sprite)
+mode = "arm"
+name = "Dq9WorldIconBegin"
+registers = ["r0"]
+
+[[hook]]
+address = 0x02016470      # after the draw
+mode = "arm"
+name = "Dq9WorldIconEnd"
+
 # The 2D windows (message manager in 2D mode, camp menu) are engine A text
 # BGs; the presenter shows them at the fixed size
 # (nds_gpu2d_set_fixed_size_layers). Once per 3D frame the handler sets
@@ -645,6 +661,45 @@ address = 0x0207EA14      # mov r0, r4 (poll loop head)
 mode = "arm"
 name = "Dq9BoxTestWait"
 
+# Part 10: the SDK routines a 3D scene spends the most time in, run natively.
+# Handlers: src/hooks/model_math.cpp.
+#
+# NNS G3D's NODEMIX (0x020B5768), the weighted joints of skinned models. The
+# hook sits after the geometry buffer's flush and does the rest of the
+# function, up to its epilogue.
+[[hook]]
+address = 0x020B57B4      # mov r0, r5 (r6 = first triple)
+mode = "arm"
+name = "Dq9JointBlend"
+registers = ["r6", "sp"]
+on_true = "jump"
+jump_address = 0x020B5EAC # add sp, sp, #0x104 ; pop {r4-r11, pc}
+
+# The tail of G3_LoadMtx43 / G3_MultMtx43: 12 words to GXFIFO.
+[[hook]]
+address = 0x020C6924      # ldmia r0!, {r2, r3, r12}
+mode = "arm"
+name = "Dq9Gx12Words"
+registers = ["r0", "r1"]
+on_true = "return"
+on_false = "continue"
+
+# MI_CpuFill16(value, dest, bytes): one halfword a pass, four branches each.
+[[hook]]
+address = 0x020CA3A0      # function entry
+mode = "arm"
+name = "Dq9Fill16"
+registers = ["r0", "r1", "r2"]
+action = "return"
+
+# VEC_Normalize(src, dest): polls the hardware divider and square root.
+[[hook]]
+address = 0x020C2F28      # function entry, before push {r3-r9, lr}
+mode = "arm"
+name = "Dq9VecNormalize"
+registers = ["r0", "r1"]
+action = "return"
+
 # Right click = the message box's "next" key, like B (0x403 = A/B/X in the
 # check at 0x020440DC, which sets r5 = 1). The hook runs after the second key
 # test, before `cmp r0, #0` at 0x02044168. Handler: Dq9TextAdvanceRightClick
@@ -694,7 +749,7 @@ registers = ["r4", "r5", "r6", "sp"]
 # 8 sorted 16-byte slots at +4 (word 0: id in bits 0-8, flags above; u16
 # progress counters at +4..+14), with other quest data from +0x84. The
 # save copies mgr[0, 0xA0). Past 8 quests the slots move to title RAM
-# (0x083F0010, src/hooks/title_ram.h) and every walk of the slots is pointed
+# (0x0830F010, src/hooks/title_ram.h) and every walk of the slots is pointed
 # there: each site's `base = mgr + 4` gets Dq9QuestSlotBase after it.
 [[hook]]
 address = 0x02096164      # add r3, r0, #4 (find 0x02096144: slot base)
@@ -973,6 +1028,19 @@ on_true = "jump"
 jump_address = 0x0206BEEC # ldr r0, [sp+0x2C] (record the break point)
 on_false = "continue"
 
+# The 2D string drawer 0x0205B244 (menu messages such as the quick save
+# prompt, status tabs) keeps a glyph's index in a byte:
+#   0x0205B2D8  bl  0x020424F4          ; the index, or -1
+#   0x0205B2DC  and r5, r0, #0xFF       ; 0xFF = no glyph
+# so a Japanese glyph past 255 (kanji, the full-width space) was drawn as
+# another one. The hook puts the whole index in r5.
+# Handler: Dq9DrawWideGlyph, src/hooks/ja_font.cpp.
+[[hook]]
+address = 0x0205B2E0      # ldr r0, [sp, #0xC] (r0 = index or -1, r5 = its low byte)
+mode = "arm"
+name = "Dq9DrawWideGlyph"
+registers = ["r0", "r5"]
+
 # Grotto names in Japanese: prefix, suffix, noun (the two name builders
 # order the words by the firmware language, English or noun first).
 # Handler: Dq9GrottoNameOrder, src/hooks/ja_font.cpp.
@@ -1144,6 +1212,81 @@ mode = "arm"
 name = "Dq9GrottoLavaRightBounds"
 registers = ["r5", "r7", "r9", "sp"]
 
+# Each tile and lava tile is tested against the view natively, before the
+# guest converts its position, sends its matrices (0x020B3824) and draws it
+# (0x0207E88C, whose r1 asks for a box test on the geometry engine).
+[[hook]]
+address = 0x02016A28      # bl 0x02050464 (r8 = the tile's render object)
+mode = "arm"
+name = "Dq9GrottoTileCull"
+registers = ["r8", "sp"]
+on_true = "jump"
+jump_address = 0x02016AC8 # the next column
+
+[[hook]]
+address = 0x02016A70      # bl 0x0207E88C (the tile)
+mode = "arm"
+name = "Dq9GrottoModelDraw"
+registers = ["r0", "r1"]
+on_true = "jump"
+jump_address = 0x02016A74 # past the call
+
+[[hook]]
+address = 0x02016AC4      # bl 0x0207E88C (environment 4's second model)
+mode = "arm"
+name = "Dq9GrottoModelDraw"
+registers = ["r0", "r1"]
+on_true = "jump"
+jump_address = 0x02016AC8 # past the call
+
+[[hook]]
+address = 0x02016BB4      # bl 0x0207E88C (top lava)
+mode = "arm"
+name = "Dq9GrottoModelDraw"
+registers = ["r0", "r1"]
+on_true = "jump"
+jump_address = 0x02016BB8 # past the call
+
+[[hook]]
+address = 0x02016C64      # bl 0x0207E88C (left lava)
+mode = "arm"
+name = "Dq9GrottoModelDraw"
+registers = ["r0", "r1"]
+on_true = "jump"
+jump_address = 0x02016C68 # past the call
+
+[[hook]]
+address = 0x02016D1C      # bl 0x0207E88C (right lava)
+mode = "arm"
+name = "Dq9GrottoModelDraw"
+registers = ["r0", "r1"]
+on_true = "jump"
+jump_address = 0x02016D20 # past the call
+
+[[hook]]
+address = 0x02016B48      # mov r0, r10 (top lava: r10 = column, r8 = row)
+mode = "arm"
+name = "Dq9GrottoLavaCull"
+registers = ["r10", "r8", "r6"]
+on_true = "jump"
+jump_address = 0x02016BB8 # the next column
+
+[[hook]]
+address = 0x02016BF8      # mov r0, r10 (left lava: r10 = column, r8 = row)
+mode = "arm"
+name = "Dq9GrottoLavaCull"
+registers = ["r10", "r8", "r6"]
+on_true = "jump"
+jump_address = 0x02016C68 # the next column
+
+[[hook]]
+address = 0x02016CB4      # mov r0, r10 (right lava: r10 = column, r9 = row)
+mode = "arm"
+name = "Dq9GrottoLavaCull"
+registers = ["r10", "r9", "r6"]
+on_true = "jump"
+jump_address = 0x02016D20 # the next column
+
 # Patty's "Edit a Friend" row: her menu is a layout menu read from
 # bm_lui.gp2. Its items' and windows' files get room for ours, which are
 # added once parsed; our rows' text replaces the string lookup. Handler:
@@ -1188,3 +1331,188 @@ name = "Dq9ExtendedPatchedCall"
 registers = ["r12", "lr"]
 on_true = "jump"
 jump_address = 0x0200171C # bx r12
+# Outfits that turn the character into a story character (handler:
+# src/hooks/outfit_figures.cpp; the rest in dq9_arm9_ov017.toml and
+# dq9_arm9_ov023.toml). 0x0207E3F0(model, heap, file, size) copies a model
+# file to a heap; a story character's, in title RAM, is used where it is.
+[[hook]]
+address = 0x0207E3F0      # push {r4, r5, r6, lr}
+mode = "arm"
+name = "Dq9OutfitInPlace"
+registers = ["r0", "r2", "r3"]
+on_true = "return"
+
+# 0x02035A3C(object) draws an object. Here its place, turn and scale are in the
+# G3D globals (0x0210A0F0, 0x0210A0CC, 0x0210A0FC) and about to be sent: the bow
+# or whip of an attack is moved to the hand of a character who is a figure or
+# has a detailed model.
+[[hook]]
+address = 0x02035B30      # bl 0x020B3824 (r5 = the object)
+mode = "arm"
+name = "Dq9OutfitWeapon"
+registers = ["r5"]
+
+# Detailed models, the party (handler: src/hooks/detailed_characters.cpp; its
+# parts are loaded by the outfits' hooks). The same function's entry: a
+# detailed character's weapon gets the field's or the detailed model, and its
+# place in that body's hand.
+[[hook]]
+address = 0x02035A3C      # push {r3-r7, lr} (r0 = the object)
+mode = "arm"
+name = "Dq9DetailedWeapon"
+registers = ["r0"]
+
+# Shared story (handler: src/hooks/shared_story.cpp; the rest in
+# dq9_arm9_ov017.toml). A guest's save (0x020A9EC8 with r2 & 4) writes only
+# its own part of the flag object: the story section of the save image, still
+# the guest's own, gets what it keeps of the visit before that.
+[[hook]]
+address = 0x020AA6D8      # bl 0x02075ADC (r0 = offset in the save, r1 = object + 491)
+mode = "arm"
+name = "Dq9StoryGuestSave"
+registers = ["r0"]
+
+# 0x020ABD30, a guest leaving: its own save was read and its story is about
+# to be loaded from it (r0 = the section, r1 = the flag object).
+[[hook]]
+address = 0x020ABDA4      # bl 0x020A9A60
+mode = "arm"
+name = "Dq9StoryLeft"
+registers = ["r0"]
+
+# 0x0206E568 takes the host's changes to the story: not of a guest's own chests
+# and quests.
+[[hook]]
+address = 0x0206E56C      # mov r8, r0
+mode = "arm"
+name = "Dq9StoryTakeChanges"
+
+# A guest's own quests in another world, with the host's shared story on.
+# 0x020644A0 looks for the first record of triggers whose conditions hold.
+[[hook]]
+address = 0x020644EC      # ldr r9, [r8, #8] (r8 = the record)
+mode = "arm"
+name = "Dq9QuestRecord"
+registers = ["r8"]
+on_true = "jump"
+jump_address = 0x0206452C # ldr r8, [r8, #0x10] (the next one)
+on_false = "continue"
+
+# Its condition 23, who the player is.
+[[hook]]
+address = 0x02060050      # cmp r1, #3 (r1 = 0 not in multiplayer, 1 in it, 2 host, 3 guest)
+mode = "arm"
+name = "Dq9QuestAsHost"
+registers = ["r1"]
+
+# 0x0206E32C: whether a quest is there (not one below 174 for a guest).
+[[hook]]
+address = 0x0206E33C      # cmp r0, #0 (r0 = a guest, r4 = the quest)
+mode = "arm"
+name = "Dq9QuestThere"
+registers = ["r0", "r4"]
+
+# The quests a person offers (0x02095934) and all that can be offered now
+# (0x02095B40).
+[[hook]]
+address = 0x020959BC      # cmp r0, #0 (r0 = the player's index, r9 = the quest)
+mode = "arm"
+name = "Dq9QuestOffered"
+registers = ["r0", "r9"]
+
+[[hook]]
+address = 0x02095BBC      # cmp r0, #0 (r0 = the player's index, r9 = the quest)
+mode = "arm"
+name = "Dq9QuestOffered"
+registers = ["r0", "r9"]
+
+# Accepting one (0x020961C0).
+[[hook]]
+address = 0x02096290      # cmp r0, #0 (r0 = the player's index, r5 = the quest)
+mode = "arm"
+name = "Dq9QuestAccepted"
+registers = ["r0", "r5"]
+
+# Script commands 144, the quest's next step, and 131, a mark taken away.
+[[hook]]
+address = 0x02062C80      # cmp r0, #0 (r0 = a guest, r4 = the action)
+mode = "arm"
+name = "Dq9QuestStep"
+registers = ["r0", "r4"]
+
+[[hook]]
+address = 0x020625B8      # cmp r0, #0 (r0 = the player's index, r4 = the action)
+mode = "arm"
+name = "Dq9QuestUnmark"
+registers = ["r4"]
+on_true = "jump"
+jump_address = 0x020625F8 # ldrh r1, [r4, #4] ; clears it here
+on_false = "continue"
+
+# Monster list entries the game does not have (res/monsters), and the
+# title's data after the save's own bytes. Handler:
+# src/hooks/extra_monsters.cpp.
+#
+# 0x0206F240 loads the battle's monsters' mon_data records (28 bytes, +8 the
+# monster id, +16 its list number, 0 for none). A monster that dies is
+# counted under that number (0x021554D4), as a drop or a theft from it is.
+[[hook]]
+address = 0x0206F3BC      # cmp r9, #0 (r4 = the record just copied)
+mode = "arm"
+name = "Dq9ExtraMonsterData"
+registers = ["r4"]
+
+# The words the save has by list number (ctx + 30192): 0x020AC030 reads and
+# 0x020ABE94 writes them for r3 numbers at r1, from and to r2, r0 = 1.
+[[hook]]
+address = 0x020AC030      # function entry, before push {r3-r9, lr}
+mode = "arm"
+name = "Dq9ExtraMonsterRead"
+registers = ["r0", "r1", "r2", "r3"]
+on_true = "return"
+on_false = "continue"
+
+[[hook]]
+address = 0x020ABE94      # function entry, before push {r4-r10, lr}
+mode = "arm"
+name = "Dq9ExtraMonsterWrite"
+registers = ["r0", "r1", "r2", "r3"]
+on_true = "return"
+on_false = "continue"
+
+# 0x020972F0 loads mon_list for the Defeated Monster List; 0x020977A8 then
+# marks the records with no number, or another's, as not to show.
+[[hook]]
+address = 0x0209740C      # bl 0x020977A8
+mode = "arm"
+name = "Dq9ExtraMonsterList"
+registers = ["r8"]
+
+[[hook]]
+address = 0x020AA930      # add r1, r0, #0x178 (the save image is being built)
+mode = "arm"
+name = "Dq9SaveBlocksStore"
+
+[[hook]]
+address = 0x020AB108      # add r1, r9, #0x90 (a load copies the save's parts)
+mode = "arm"
+name = "Dq9SaveBlocksLoad"
+
+[[hook]]
+address = 0x020AB4C4      # add r1, r5, #0x90 (the other load)
+mode = "arm"
+name = "Dq9SaveBlocksLoad"
+
+# 0x0200F3A4 clears the game context, the monster words with it.
+[[hook]]
+address = 0x0200F9B8      # add r0, r10, #0x3ac0 (after the words' memset)
+mode = "arm"
+name = "Dq9SaveBlocksClear"
+
+# Battle speed (handler src/hooks/battle_speed.cpp): 0x02010160 works out how
+# long the main loop's last pass took, which timers and animations step by.
+[[hook]]
+address = 0x02010208      # pop {r3, r4, r5, pc} (r4 = the context, times set)
+mode = "arm"
+name = "Dq9BattleSpeedTime"
+registers = ["r4"]

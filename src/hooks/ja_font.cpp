@@ -44,14 +44,18 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
+#include "chat_overlay.h"
 #include "io.h"
 #include "title_hooks.h"
 
 #include "l5_archive.h"
 #include "lang.h"
+#include "sjis.h"
 
 namespace {
 
@@ -149,7 +153,9 @@ void AddMes(const Bytes& d, int size, int top, GlyphSet* out) {
     if (codes + count * 2 > d.size() || bitmaps + count * bpg > d.size()) return;
     for (size_t i = 0; i < count; ++i) {
         const uint16_t code = static_cast<uint16_t>(d[codes + 2 * i] << 8 | d[codes + 2 * i + 1]);
-        if (!code || out->count(code)) continue;
+        // Skip malformed aliases such as 0x7697. Their first byte would
+        // match a single-byte glyph before the pair could be read.
+        if (!dq9::IsSjisLead(uint8_t(code >> 8)) || out->count(code)) continue;
         const uint8_t* b = &d[bitmaps + i * bpg];
         Glyph g;
         g.width = size - 1;
@@ -500,11 +506,43 @@ int32_t FindGlyph(uint32_t str, uint32_t font) {
 
 bool g_ja_fonts = false;
 
+// The 12 px glyphs by code point, for the runner's overlays (the close
+// prompt, the chat): filled by the CPU thread, read by the frontend's.
+std::mutex g_overlay_mutex;
+std::unordered_map<uint32_t, std::array<uint16_t, kRows>> g_overlay_glyphs;
+
+bool OverlayGlyph(uint32_t cp, uint16_t rows[12]) {
+    std::lock_guard<std::mutex> lock(g_overlay_mutex);
+    const auto it = g_overlay_glyphs.find(cp);
+    if (it == g_overlay_glyphs.end()) return false;
+    std::copy(it->second.begin(), it->second.end(), rows);
+    return true;
+}
+
+void SetOverlayGlyphs(const GlyphSet& glyphs) {
+    std::unordered_map<uint32_t, std::array<uint16_t, kRows>> out;
+    for (const auto& [code, g] : glyphs) {
+        const uint32_t cp = dq9::SjisToUnicode(uint8_t(code >> 8), uint8_t(code));
+        if (!cp) continue;
+        std::array<uint16_t, kRows> rows{};
+        std::copy_n(g.rows.begin(), std::min(g.rows.size(), rows.size()), rows.begin());
+        out.emplace(cp, rows);
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_overlay_mutex);
+        g_overlay_glyphs = std::move(out);
+    }
+    nds_chat_set_wide_glyphs(&OverlayGlyph);
+}
+
 }  // namespace
 
 namespace dq9 {
 uint32_t TextLanguage() {
     return g_ja_fonts ? 6u : bus_read_u8(kGameTextLanguage);
+}
+bool TextLanguageReady() {
+    return bus_read_u8(kGameTextLanguage) != 0u && bus_read_u32(kBitmapTable + 4u) != 0u;
 }
 }  // namespace dq9
 
@@ -537,6 +575,9 @@ NDS_TITLE_HOOK void Dq9JaFont() {
     GlyphSet narrow = f12;
     for (const auto& [code, g] : f10) narrow[code] = g;
     narrow[0x8140].width = 9;
+    // Some bestiary kanji exist only on the 10 px sheets. Keep the
+    // native 12 px glyph wherever both sizes are available.
+    f12.insert(f10.begin(), f10.end());
 
     Layout layout;
     if (!MakeLayout(f12, &layout)) return;
@@ -557,6 +598,7 @@ NDS_TITLE_HOOK void Dq9JaFont() {
         bus_write_u32(kIndexTable + 4u * f, g_built[f].index);
         bus_write_u32(kBitmapTable + 4u * f, g_built[f].bitmap);
     }
+    SetOverlayGlyphs(f12);
     g_ja_fonts = true;
     std::fprintf(stderr, "[ja-font] %zu + %zu glyphs, %zu bytes at 0x%08X\n",
                  f12.size(), f10.size(), g_rom.size(), kRomBase);
@@ -582,6 +624,13 @@ NDS_TITLE_HOOK bool Dq9GlyphEntry(uint32_t* r0, uint32_t* r1) {
     const uint32_t index = bus_read_u32(kIndexTable + 4u * *r1);
     *r0 = bus_read_u32(index + 16u) + 8u * static_cast<uint32_t>(i);
     return true;
+}
+
+// In the 2D string drawer 0x0205B244, after its glyph search (0x0205B2E0,
+// r0 = the index or -1, r5 = its low byte, 0xFF for none): r5 = the whole
+// index. The Europe fonts have none past 255; the Japanese glyphs are.
+NDS_TITLE_HOOK void Dq9DrawWideGlyph(uint32_t* r0, uint32_t* r5) {
+    if (static_cast<int32_t>(*r0) > 0xFF) *r5 = *r0;
 }
 
 // In the message window's layout pass (0x02067CE4, r0 = the glyph's cell or
@@ -637,7 +686,7 @@ constexpr uint16_t kNoBreakAfter[] = {
     0x8177, 0x8179,
 };
 
-bool IsSjisLead(uint8_t c) { return (c >= 0x81 && c <= 0x9F) || (c >= 0xE0 && c <= 0xFC); }
+using dq9::IsSjisLead;
 
 template <size_t N>
 bool Among(const uint16_t (&list)[N], uint16_t code) {

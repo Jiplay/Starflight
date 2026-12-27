@@ -13,6 +13,10 @@
 //   context 0x020F33D8, with fx32 x, y, z at +0x44, +0x48, +0x4C and the
 //   facing at +0x54 (fx12 radians: 0x02024528 turns it into degrees with
 //   180 / pi). x and z go out in world units (fx32 / 4096), the atlas'.
+//   In the sky (area 10100) the leader rides hidden at the Starflight
+//   Express's place and turns with the stick at once: the facing sent there
+//   is the train's own (entity 202, 0x0200FFE0), which 0x020ADABC turns a
+//   little each frame.
 //
 // * Between saves, the save blob is kept up to date from RAM, once a second:
 //   the sections the save builder (0x020A9EC8) copies as they are (kLive),
@@ -21,7 +25,7 @@
 //   saved, as do the quests and the treasure maps.
 // * Blob "mac": the console's MAC (firmware +0x36), the one the WFC login
 //   sends, for the app's DQVC calendar.
-// * Blob "battle", twice a second while a battle runs (dq9::InBattle), then
+// * Blob "battle", twice a second while a battle runs (dq9::BattleSetUp), then
 //   cleared: every fighter on the field, from the fighter pointers at ctx + 8
 //   (ids 0-3 the party, 192 + n the monsters; 0x0200FE78's flag 0x80 at +0).
 //   A monster's species is its mon_btldata record's id (the record at
@@ -29,10 +33,15 @@
 //   fighter + 312 (docs/re/battle.md): HP, MP, max HP, max MP at +0..+6, the
 //   status words +20, +24, +34, the tension +36, the letter +37 (1 = A), the
 //   Coup de Grace byte +59 and the stages +88. Layout below (BattleBlob).
+// * Relayed document "monsters", once: the monsters a mod adds to the Defeated
+//   Monster List with their data (monster_report.h). The pack is the same for
+//   every player and only knows the original game's; what a game adds, the app
+//   has from that game, and the server never stores it. None: it is told so.
 // * Cloud save (the runner's nds_companion_save_*): the save goes into play
-//   when the leader reaches the field from the title (as for "played"), and a
-//   newer save from the server is installed (with a reset) only while the
-//   game is at the boot screens or the title, where nothing is lost.
+//   when the leader reaches the field from the title (as for "played"). When
+//   the server has another save the player is asked which one to play, only
+//   while the game is at the boot screens or the title, where the reset that
+//   follows loses nothing.
 // * Goal "played" (a per_day milestone of the pack): a save loaded, that is
 //   the leader on a field map for 3 s after the title, reported with the
 //   local day number. The server keeps one event a day and asks for a
@@ -56,13 +65,18 @@
 #include <string>
 #include <vector>
 
+#include "close_prompt.h"
 #include "companion.h"
 #include "dq9_scene.h"
 #include "io.h"
+#include "lang.h"
+#include "sjis.h"
 #include "title_hooks.h"
 #include "title_save.h"
 
 #include "map_names.generated.h"
+#include "monster_report.h"
+#include "save_blocks.h"
 #include "save_image.h"
 
 namespace {
@@ -77,6 +91,8 @@ constexpr uint32_t kEntities = 233u;              // 0x0200FD80's bound
 constexpr uint16_t kEntityLive = 0x0800u;
 constexpr uint32_t kEntityX = 0x44u, kEntityZ = 0x4Cu, kEntityAngle = 0x54u;
 constexpr uint32_t kMapId = 0x020FB3F0u;
+constexpr uint16_t kSkyMap = 10100u;
+constexpr uint32_t kTrain = 202u;  // the Starflight Express's entity index
 constexpr auto kSamplePeriod = std::chrono::milliseconds(100);
 constexpr auto kLivePeriod = std::chrono::seconds(1);
 constexpr uint32_t kInventory = kCtx + 10756u;  // 0x02010838
@@ -95,6 +111,7 @@ constexpr LiveSection kLive[] = {
     {kFirst + 11316u, kInventory + 3944u, 4u},    // bank
     {kFirst + 11320u, kInventory + 3952u, 4u},
     {kFirst + 11324u, kInventory + 3956u, 4u},
+    {11580u, kCtx + 23740u, 4u},   // number of the story's summary
     {11584u, kStory, 819u},  // story flags (0x020A99E0's copy) and more
     {13380u, kCtx + 23770u, 1u},
     {13384u, kCtx + 23772u, 400u},   // gathering spots
@@ -109,6 +126,17 @@ constexpr LiveSection kLive[] = {
     {27132u, kCtx + 29180u, 708u},
     {27840u, kCtx + 24172u, 272u},
 };
+
+// Where the ship is moored, {slot offset, offset in the map manager, bytes}:
+// area, landing spot, 1 while the party is aboard. The builder takes them from
+// kOwnShip further on in someone else's world (0x0202C550: the comm object's
+// first word is set and this machine's player index is not 0), whose ship the
+// first ones are. Its place at sea is left out: it changes as it sails.
+constexpr LiveSection kShip[] = {
+    {11492u, 10118u, 2u}, {11494u, 10116u, 2u}, {11516u, 10120u, 1u}};
+constexpr uint32_t kOwnShip = 36u;
+constexpr uint32_t kComm = 0x020FEFECu;
+constexpr uint32_t kPlayerIndex = 0x021015A0u;  // u16
 
 bool InMainRam(uint32_t address, uint32_t size) {
     return address >= 0x02000000u && address + size <= 0x02400000u;
@@ -137,6 +165,16 @@ SaveState& save_state() {
     return s;
 }
 
+// After the slot, the block with the monsters the game has no room for
+// (extra_monsters.cpp), as the save file has it. Not the others: a blob has a
+// limit, they have none.
+constexpr char kExtraBlock[] = "dq9.bestiary";
+
+std::vector<uint8_t> Extra(const std::vector<uint8_t>& block) {
+    if (block.empty()) return {};
+    return nds_save_blocks_encode({{kExtraBlock, block}});
+}
+
 bool SlotGood(const uint8_t* slot) {
     using namespace dq9::save;
     return std::memcmp(slot, kMarker, kMarkerSize) == 0 &&
@@ -158,7 +196,7 @@ void OnSave(const uint8_t* image, size_t size) {
     SaveState& s = save_state();
     std::lock_guard<std::mutex> lock(s.mutex);
     int pick = -1;
-    if (s.image.size() == size)
+    if (s.image.size() >= 2 * kSlot)
         for (int i = 0; i < 2 && pick < 0; ++i)
             if (std::memcmp(image + i * kSlot, s.image.data() + i * kSlot,
                             kBlobSize) != 0 &&
@@ -171,7 +209,11 @@ void OnSave(const uint8_t* image, size_t size) {
     if (pick < 0) return;
     const uint8_t* slot = image + size_t(pick) * kSlot;
     s.saved.assign(slot, slot + kBlobSize);
+    NdsSaveBlocks blocks;
+    nds_save_blocks_decode(image + 2 * kSlot, size - 2 * kSlot, &blocks);
+    const std::vector<uint8_t> extra = Extra(blocks[kExtraBlock]);
     s.blob = s.saved;
+    s.blob.insert(s.blob.end(), extra.begin(), extra.end());
     s.pending = true;
     std::fprintf(stderr, "[companion] save slot %d\n", pick);
     Publish(s);
@@ -196,8 +238,13 @@ bool Read(Sample* out) {
     if (!out->map) return false;
     out->x = static_cast<int32_t>(bus_read_u32(entity + kEntityX)) / 4096.0;
     out->z = static_cast<int32_t>(bus_read_u32(entity + kEntityZ)) / 4096.0;
+    uint32_t facing = entity;
+    if (out->map == kSkyMap) {
+        const uint32_t train = bus_read_u32(kCtxEntities + 4u * kTrain);
+        if (InMainRam(train, 0x60u)) facing = train;
+    }
     out->heading =
-        static_cast<int32_t>(bus_read_u32(entity + kEntityAngle)) / 4096.0;
+        static_cast<int32_t>(bus_read_u32(facing + kEntityAngle)) / 4096.0;
     return std::isfinite(out->x) && std::isfinite(out->z) &&
            std::isfinite(out->heading);
 }
@@ -213,9 +260,18 @@ bool LiveBlob(std::vector<uint8_t>* out) {
     for (const LiveSection& l : kLive)
         for (uint32_t i = 0; i < l.size; ++i)
             (*out)[l.at + i] = bus_read_u8(l.from + i);
+    const bool guest = bus_read_u32(kComm) && bus_read_u16(kPlayerIndex);
+    for (const LiveSection& l : kShip)
+        for (uint32_t i = 0; i < l.size; ++i)
+            (*out)[l.at + i] = bus_read_u8(
+                kMapManager + (guest ? kOwnShip : 0u) + l.from + i);
     const uint32_t crc = dq9::save::Crc32(out->data() + 136, 28508);
     for (int i = 0; i < 4; ++i)
         (*out)[132 + i] = static_cast<uint8_t>(crc >> (8 * i));
+    std::vector<uint8_t> block;
+    nds_title_save_block_get(kExtraBlock, &block);
+    const std::vector<uint8_t> extra = Extra(block);
+    out->insert(out->end(), extra.begin(), extra.end());
     return true;
 }
 
@@ -266,7 +322,7 @@ void Put32(std::vector<uint8_t>* out, uint32_t v) {
 
 // The fighters now, or false when there is no battle (or no monster yet).
 bool BattleBlob(std::vector<uint8_t>* out) {
-    if (!dq9::InBattle() || bus_read_u8(kCtx + 4u) == 6u) return false;
+    if (!dq9::BattleSetUp() || bus_read_u8(kCtx + 4u) == 6u) return false;
     out->assign({kBattleVersion, 0, 0, 0});
     int monsters = 0;
     for (uint32_t id = 0; id < kEntities; ++id) {
@@ -315,6 +371,20 @@ void TickBattle(Clock::time_point now) {
     } else if (shown && rcomp_clear_blob("battle") == RCOMP_OK) {
         shown = false;
     }
+}
+
+// ---- Added monsters --------------------------------------------------------
+
+// All blobs together have 128 KiB: what the save and a battle leave.
+constexpr size_t kMonstersMax = 90u * 1024u;
+
+void TickMonsters() {
+    static bool done = false;
+    if (done) return;
+    static const std::string report = dq9::MonsterReport(kMonstersMax);
+    done = (report.empty() ? rcomp_clear_relay("monsters")
+                           : rcomp_set_relay("monsters", report.data(),
+                                             report.size())) == RCOMP_OK;
 }
 
 // ---- A day played ----------------------------------------------------------
@@ -389,6 +459,7 @@ void Tick() {
     static Sample last;
     Sample sample;
     const bool ok = Read(&sample);
+    TickMonsters();
     TickLive(now, ok);
     TickBattle(now);
     const bool agreed = ok && have_last && sample.map == last.map;
@@ -403,11 +474,48 @@ void Tick() {
 }
 
 // Boot screens and title: no save in play, a reset loses nothing.
-bool AtTitle() { return bus_read_u8(kCtx + 4u) == 6u; }
+// Not before the question's language is known.
+bool AtTitle() { return bus_read_u8(kCtx + 4u) == 6u && dq9::TextLanguageReady(); }
+
+// "2026-12-24 15:04", local time.
+std::string SaveTime(int64_t at) {
+    const std::time_t time = static_cast<std::time_t>(at);
+    const std::tm* tm = std::localtime(&time);
+    char text[32] = "";
+    if (tm) std::strftime(text, sizeof text, "%Y-%m-%d %H:%M", tm);
+    return text;
+}
+
+// Which save to play, over the title (res/lang, [cloud_save]).
+void AskSave(const NdsCompanionOtherSave& save, NdsClosePrompt* prompt) {
+    const uint32_t language = dq9::TextLanguage();
+    const auto text = [language](const char* key) {
+        const std::string line = dq9::Tr("cloud_save", key, language);
+        return language == 6u ? dq9::SjisToUtf8(line) : line;
+    };
+    const auto dated = [&text](const char* key, const std::string& value) {
+        std::string line = text(key);
+        const size_t at = line.find("{}");
+        if (at != std::string::npos) line.replace(at, 2, value);
+        return line;
+    };
+    prompt->lines.push_back(text(!save.has_local ? "found" : save.older ? "older" : "newer"));
+    // The Japanese glyphs are taller: no room for empty lines.
+    if (language != 6u) prompt->lines.emplace_back();
+    if (save.cloud_at)
+        prompt->lines.push_back(dated("cloud", SaveTime(save.cloud_at)) +
+                                (save.device.empty() ? "" : " (" + save.device + ")"));
+    if (save.local_at) prompt->lines.push_back(dated("here", SaveTime(save.local_at)));
+    if (language != 6u) prompt->lines.emplace_back();
+    prompt->lines.push_back(text("restart"));
+    prompt->confirm = text("load");
+    prompt->cancel = text(save.has_local ? "keep" : "not_now");
+}
 
 const bool kRegistered = (nds_title_set_save_observer(OnSave),
                           nds_companion_set_tick(Tick),
-                          nds_companion_set_save_gate(AtTitle), true);
+                          nds_companion_set_save_gate(AtTitle),
+                          nds_companion_set_save_prompter(AskSave), true);
 
 }  // namespace
 

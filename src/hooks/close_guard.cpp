@@ -10,18 +10,19 @@
 // nothing here changes guest behaviour -- it only answers a question the
 // frontend asked, and quits or saves when it does.
 //
-// * In battle, on the title or in a movie: all of it would be lost, so the
-//   prompt offers nothing but Quit.
+// * In battle, on the title, in a movie or in another player's world: all of
+//   it would be lost, so the prompt offers nothing but Quit.
 // * Anywhere in the overworld: the game's quick save can resume it, so the
 //   prompt offers that too.
 // * Either way it says how much play would be lost: the emulated time since
 //   the last save (any of them: the church's, a quick save, an autosave), or
 //   since the game was started from the title.
 //
-// The autosave makes a quick save after a battle and on entering another area
-// (see Autosave), while the game plays on: the book and quill turns in the
-// bottom-right corner until it is written.
+// The autosave makes a quick save after a battle, when the story or a quest
+// moves on and on entering another area (see Autosave), while the game plays
+// on: the book and quill turns in the bottom-right corner until it is written.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -35,6 +36,7 @@
 #include "io.h"
 #include "dq9_scene.h"
 #include "lang.h"
+#include "sjis.h"
 #include "title_hooks.h"
 #include "title_settings.h"
 
@@ -263,8 +265,8 @@ constexpr const char* kAutosaveChoices[] = {"Off", "On"};
 constexpr NdsTitleSetting kAutosave = {
     "autosave",
     "Autosave",
-    "Makes a quick save in the background after a battle and on entering "
-    "another area.",
+    "Makes a quick save in the background after a battle, when the story "
+    "or a quest moves on and on entering another area.",
     0, 1, 1,
     kAutosaveChoices, sizeof(kAutosaveChoices) / sizeof(kAutosaveChoices[0]),
     nullptr,
@@ -276,7 +278,8 @@ const int kAutosaveId = nds_title_setting_register(&kAutosave);
 // When one is due, in emulated frames (59.8261 a second) since the last save:
 // back in the field after a battle (any battle takes longer than this), or on
 // a map of its own after a change of map, but not every time a house is
-// walked in and out of.
+// walked in and out of. A step of the story or of a quest is due however recent
+// the save.
 constexpr uint64_t kAfterBattleFrames = 10u * 60u;
 constexpr uint64_t kAfterMapFrames = 60u * 60u;
 // And only once the field has been calm (see Autosave) for this long, so a
@@ -287,6 +290,45 @@ constexpr int kCalmFrames = 60;
 // (battle_multipliers.cpp's kComm: nonzero while it is on).
 constexpr uint32_t kMap = 0x020FB3F0u;
 constexpr uint32_t kComm = 0x020FEFECu;
+constexpr uint32_t kJoining = 6u;  // kComm's value from joining a host on
+constexpr uint32_t kPlayerIndex = 0x021015A0u;  // u16, 0 for the host
+
+// The story's place (shared_story.cpp): five lines of 28 bytes, each starting
+// with its chapter, step and sub-step, a byte each.
+constexpr uint32_t kStoryLines = 0x02108844u;
+constexpr uint32_t kStoryLineBytes = 28u;
+using StoryPlace = std::array<uint8_t, 5 * 3>;
+
+StoryPlace ReadStoryPlace() {
+    StoryPlace place;
+    for (uint32_t i = 0; i < place.size(); ++i)
+        place[i] = bus_read_u8(kStoryLines + i / 3u * kStoryLineBytes + i % 3u);
+    return place;
+}
+
+// The quests' states, 4 bits each from the low half of the first byte on: bits
+// 0-1 are 2 for one accepted and 3 for one completed (the others, heard of and
+// downloaded, do not count).
+constexpr uint32_t kQuestStates = kStoryLines + 716u;
+constexpr uint32_t kQuestCount = 204u;
+using QuestStates = std::array<uint8_t, kQuestCount / 2u>;
+
+QuestStates ReadQuestStates() {
+    QuestStates states;
+    for (uint32_t i = 0; i < states.size(); ++i) states[i] = bus_read_u8(kQuestStates + i);
+    return states;
+}
+
+// Whether a quest was accepted or completed between the two.
+bool QuestMovedOn(const QuestStates& before, const QuestStates& now) {
+    if (before == now) return false;
+    for (uint32_t n = 0; n < kQuestCount; ++n) {
+        const uint32_t shift = n % 2u * 4u;
+        const uint32_t was = before[n / 2u] >> shift & 3u, is = now[n / 2u] >> shift & 3u;
+        if (is != was && is >= 2u) return true;
+    }
+    return false;
+}
 
 // ---- Time since the last save ------------------------------------------------
 
@@ -296,14 +338,31 @@ constexpr uint32_t kComm = 0x020FEFECu;
 uint64_t g_saved_at = 0;
 std::atomic<uint64_t> g_unsaved{0};
 
+// The prompt's text, UTF-8 as the runner draws it (Japanese is Shift JIS in
+// the table, its glyphs are ja_font.cpp's).
+std::string Text(const char* text, uint32_t language) {
+    return language == 6u ? dq9::SjisToUtf8(std::string(text)) : std::string(text);
+}
+
+// `value` in decimal, full-width digits in Japanese like the text around it.
+std::string Number(uint64_t value, uint32_t language) {
+    const std::string digits = std::to_string(value);
+    if (language != 6u) return digits;
+    std::string out;
+    for (const char c : digits)
+        out += dq9::CodePointToUtf8(0xFF10u + static_cast<uint32_t>(c - '0'));
+    return out;
+}
+
 // `frames` as the prompt shows it: "1 h 5 min", "3 min 12 s", "40 s".
 std::string Duration(uint64_t frames, uint32_t language) {
     const uint64_t seconds = frames * 10000u / 598261u;
     const uint64_t h = seconds / 3600u, m = seconds / 60u % 60u, s = seconds % 60u;
-    std::string text = dq9::Tr("close", h ? "time_hm" : m ? "time_ms" : "time_s", language);
-    auto put = [&text](const char* field, uint64_t value) {
+    std::string text = Text(
+        dq9::Tr("close", h ? "time_hm" : m ? "time_ms" : "time_s", language), language);
+    auto put = [&text, language](const char* field, uint64_t value) {
         const size_t at = text.find(field);
-        if (at != std::string::npos) text.replace(at, std::strlen(field), std::to_string(value));
+        if (at != std::string::npos) text.replace(at, std::strlen(field), Number(value, language));
     };
     put("{h}", h);
     put("{m}", m);
@@ -311,9 +370,8 @@ std::string Duration(uint64_t frames, uint32_t language) {
     return text;
 }
 
-// `text` with its "{}" replaced by `value`.
-std::string Fill(const char* text, const std::string& value) {
-    std::string out = text;
+// `out` with its "{}" replaced by `value`.
+std::string Fill(std::string out, const std::string& value) {
     const size_t at = out.find("{}");
     if (at != std::string::npos) out.replace(at, 2, value);
     return out;
@@ -342,13 +400,23 @@ bool g_autosave_requested = false;
 
 constexpr bool kQuickSaveWired = true;
 
+// In another player's world, or on the way there: the story in memory is, or is
+// about to be, the host's.
+bool Guest() {
+    const uint32_t session = bus_read_u32(kComm);
+    return session != 0u && (session == kJoining || bus_read_u16(kPlayerIndex) != 0u);
+}
+
 // Anywhere in the overworld: the field itself running, with no title, battle,
 // movie or opening over it. Menus, boxes and the party's own movement do not
-// matter -- the game's quick save is itself offered from the camp menu.
+// matter -- the game's quick save is itself offered from the camp menu. Not for
+// a guest: a quick save has all of the story, and would put the host's in
+// its save.
 bool OverworldIdle() {
+    if (Guest()) return false;
     if (!dq9::GameModeRunning()) return false;
     if (dq9::TitleScreen()) return false;
-    if (dq9::InBattle()) return false;
+    if (dq9::InBattle() || dq9::BattleTask() != 0) return false;
     if (dq9::MoviePlaying()) return false;
     if (dq9::NewGameOpening()) return false;
     return dq9::FieldLoaded();
@@ -364,9 +432,9 @@ bool Dq9ClosePrompt(NdsClosePrompt* prompt) {
     const uint32_t language = dq9::TextLanguage();
     const std::string unsaved =
         Duration(g_unsaved.load(std::memory_order_acquire), language);
-    prompt->confirm = dq9::Tr("close", "quit", language);
-    prompt->cancel = dq9::Tr("close", "keep_playing", language);
-    prompt->saving = dq9::Tr("close", "saving", language);
+    prompt->confirm = Text(dq9::Tr("close", "quit", language), language);
+    prompt->cancel = Text(dq9::Tr("close", "keep_playing", language), language);
+    prompt->saving = Text(dq9::Tr("close", "saving", language), language);
     const Book& b = book();
     if (!b.frames.empty()) {
         prompt->frames = b.frames;
@@ -374,7 +442,7 @@ bool Dq9ClosePrompt(NdsClosePrompt* prompt) {
         prompt->frame_h = b.h;
         prompt->frame_scale = kBookScale;
     }
-    prompt->lines.push_back(Fill(dq9::Tr("close", "lost", language), unsaved));
+    prompt->lines.push_back(Fill(Text(dq9::Tr("close", "lost", language), language), unsaved));
 
     const bool idle = s.idle.load(std::memory_order_acquire);
     if (!idle || !kQuickSaveWired) {
@@ -383,9 +451,20 @@ bool Dq9ClosePrompt(NdsClosePrompt* prompt) {
     }
     // A quick save, so the game can be resumed later.
     prompt->offer_save = true;
-    prompt->save = dq9::Tr("close", "quick_save", language);
-    prompt->again.push_back(Fill(dq9::Tr("close", "sure", language), unsaved));
-    prompt->lines.push_back(dq9::Tr("close", "resume_later", language));
+    prompt->save = Text(dq9::Tr("close", "quick_save", language), language);
+    prompt->again.push_back(Fill(Text(dq9::Tr("close", "sure", language), language), unsaved));
+    prompt->lines.push_back(Text(dq9::Tr("close", "resume_later", language), language));
+    return true;
+}
+
+// The question before a savestate slot is loaded (its F key).
+bool Dq9LoadPrompt(unsigned slot, NdsClosePrompt* prompt) {
+    const uint32_t language = dq9::TextLanguage();
+    prompt->lines.push_back(
+        Fill(Text(dq9::Tr("close", "load_ask", language), language),
+             Number(slot, language)));
+    prompt->confirm = Text(dq9::Tr("close", "load", language), language);
+    prompt->cancel = Text(dq9::Tr("close", "keep_playing", language), language);
     return true;
 }
 
@@ -400,8 +479,10 @@ void Dq9CloseSave() { g_save_requested.store(true, std::memory_order_release); }
 // game reads and writes the backup asynchronously and the steps only poll
 // it; here those transfers are done at once (Dq9BackupRead/Write), so the
 // save is over in a few field passes. Until then the save pauses one of the
-// field's event queues (flag 0x10 of the field object), which holds back the
-// camp menu, battles and doors.
+// field's event queues (flag 0x10 of the field object), but not the one
+// battles start from: a save made in a battle resumes on the battle's map with
+// no battle and no way out, so none starts in one (Dq9CloseSavePlan), and its
+// image is built in the pass it starts in.
 enum class SaveRun { Idle, Allocating, Stepping, StepQueued };
 SaveRun g_run = SaveRun::Idle;
 bool g_run_for_close = false;
@@ -433,15 +514,33 @@ NdsSaveBadge BadgeLook() {
 struct Watch {
     bool battle = false;  // in one the last frame
     int map = -1;         // the map of the last field frame
+    StoryPlace story{};   // the story's place in it
+    QuestStates quests{}; // and the quests' states
     bool due = false;
     int calm = 0;         // frames in a row the field has been calm
 };
 Watch g_watch;
 
-// Due after a battle or a change of map, and asked for once the field has
-// been calm for a while: the overworld idle (OverworldIdle), with no event
-// running and no message box up, no multiplayer, and no save or close prompt
-// already going.
+// The save asked for cannot be made any more, a battle or a visit to another
+// player having started since: the close prompt asks again without it, the
+// autosave waits for its end.
+void SaveRefused() {
+    std::fprintf(stderr, "[%s] no save in a battle or as a guest\n",
+                 g_run_for_close ? "close" : "autosave");
+    g_run = SaveRun::Idle;
+    g_state_block = 0;
+    if (g_run_for_close) {
+        nds_close_prompt_save_refused();
+    } else {
+        nds_save_badge_hide();
+        g_watch.due = true;
+    }
+}
+
+// Due after a battle, a step of the story or of a quest or a change of map, and
+// asked for once the field has been calm for a while: the overworld idle
+// (OverworldIdle), with no event running and no message box up, no
+// multiplayer, and no save or close prompt already going.
 void Autosave(bool title, bool box_up, uint64_t unsaved) {
     Watch& w = g_watch;
     if (title || nds_title_setting_value(kAutosaveId) == 0) {
@@ -458,6 +557,14 @@ void Autosave(bool title, bool box_up, uint64_t unsaved) {
     if (!battle && dq9::FieldLoaded()) {
         const int map = static_cast<int>(bus_read_u16(kMap));
         if (w.map >= 0 && map != w.map && unsaved >= kAfterMapFrames) w.due = true;
+        // A guest's object holds the host's story and quests, not its own.
+        const bool guest = Guest();
+        const StoryPlace story = ReadStoryPlace();
+        if (w.map >= 0 && story != w.story && !guest) w.due = true;
+        w.story = story;
+        const QuestStates quests = ReadQuestStates();
+        if (w.map >= 0 && !guest && QuestMovedOn(w.quests, quests)) w.due = true;
+        w.quests = quests;
         w.map = map;
     }
     const bool calm = !battle && OverworldIdle() && !dq9::FieldCutscene() &&
@@ -473,7 +580,8 @@ void Autosave(bool title, bool box_up, uint64_t unsaved) {
 }
 
 const bool kRegistered = (nds_close_prompt_set(&Dq9ClosePrompt),
-                          nds_close_prompt_set_save(&Dq9CloseSave), true);
+                          nds_close_prompt_set_save(&Dq9CloseSave),
+                          nds_close_prompt_set_load(&Dq9LoadPrompt), true);
 
 }  // namespace
 
@@ -482,6 +590,7 @@ void Dq9FieldCallsDrop();  // language.cpp
 // Every frame's guest state (the pad update's hook, mouse_menus.cpp, with
 // whether a message box is up), for the prompter above and the autosave.
 void Dq9CloseGuard(bool box_up) {
+    dq9::SampleBattle();
     const bool running = dq9::GameModeRunning();
     const bool title = !running || dq9::TitleScreen();
     const uint64_t now = nds_event_counts().vblank9;
@@ -491,7 +600,10 @@ void Dq9CloseGuard(bool box_up) {
     const uint64_t unsaved = now - g_saved_at;
     g_unsaved.store(unsaved, std::memory_order_release);
     sample().running.store(running, std::memory_order_release);
-    sample().idle.store(OverworldIdle(), std::memory_order_release);
+    const bool idle = OverworldIdle();
+    const bool was_idle = sample().idle.exchange(idle, std::memory_order_acq_rel);
+    // A battle started behind the prompt: its save is no longer offered.
+    if (was_idle && !idle) nds_close_prompt_withdraw_save();
 
     // Back on the title with a save half done (quit to title): its calls are
     // dropped, so none runs on in the next game.
@@ -582,6 +694,25 @@ bool BackupDoneButLocked() {
            (bus_read_u32(kCardCommon + 69u * 4u) & 4u) == 0u;
 }
 
+// Queues a step of the save. The one after the first, which builds the image,
+// follows in the same pass: nothing of the field runs between the check for a
+// battle and the image.
+void QueueSaveStep() {
+    const uint8_t before = bus_read_u8(g_state_block);
+    g_run = SaveRun::StepQueued;
+    Dq9FieldCall(kSaveStep, {g_state_block, kSaveBuffer, 0u, 1u},
+                 [before](uint32_t finished) {
+                     if (finished == 1u) {
+                         Dq9FieldCall(kHeapFree, {kHeap, g_state_block},
+                                      [](uint32_t) { SaveDone(); });
+                         return;
+                     }
+                     g_run = SaveRun::Stepping;
+                     if (BackupDoneButLocked()) Dq9FieldCall(kBackupRelease, {}, nullptr);
+                     if (before == 0u && bus_read_u8(g_state_block) == 1u) QueueSaveStep();
+                 });
+}
+
 // Once per field pass, on the CPU thread (language.cpp's driver): the quick
 // save asked for, by the prompt or the autosave, a step of the game's own code
 // at a time.
@@ -592,6 +723,10 @@ void Dq9CloseSavePlan() {
             if (!close && !g_autosave_requested) return;
             g_autosave_requested = false;
             g_run_for_close = close;
+            if (!OverworldIdle()) {
+                SaveRefused();
+                return;
+            }
             if (!close) nds_save_badge_show(BadgeLook());
             g_run = SaveRun::Allocating;
             Dq9FieldCall(kHeapAlloc, {kHeap, 8u}, [](uint32_t block) {
@@ -607,20 +742,18 @@ void Dq9CloseSavePlan() {
             break;
         }
         case SaveRun::Stepping:
-            // The first step only once no file is loading (kFileManager).
-            if (bus_read_u8(g_state_block) == 0u && FileLoadsPending()) return;
-            g_run = SaveRun::StepQueued;
-            Dq9FieldCall(kSaveStep, {g_state_block, kSaveBuffer, 0u, 1u},
-                         [](uint32_t finished) {
-                             if (finished != 1u) {
-                                 g_run = SaveRun::Stepping;
-                                 if (BackupDoneButLocked())
-                                     Dq9FieldCall(kBackupRelease, {}, nullptr);
-                                 return;
-                             }
-                             Dq9FieldCall(kHeapFree, {kHeap, g_state_block},
-                                          [](uint32_t) { SaveDone(); });
-                         });
+            // The first step only out of battle, and once no file is loading
+            // (kFileManager).
+            if (bus_read_u8(g_state_block) == 0u) {
+                if (!OverworldIdle()) {
+                    g_run = SaveRun::Allocating;  // until the block is freed
+                    Dq9FieldCall(kHeapFree, {kHeap, g_state_block},
+                                 [](uint32_t) { SaveRefused(); });
+                    return;
+                }
+                if (FileLoadsPending()) return;
+            }
+            QueueSaveStep();
             break;
         default:
             break;

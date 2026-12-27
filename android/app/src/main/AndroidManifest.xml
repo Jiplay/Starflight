@@ -28,13 +28,16 @@
         android:appCategory="game"
         android:isGame="true">
 
+        <!-- Lets simpleperf profile a release build over adb -->
+        <profileable android:shell="true" tools:targetApi="29" />
+
         <!-- DQ9RecompiledActivity extends SDL3's SDLActivity and names the native
              libraries to load (see getLibraries()). -->
         <activity
             android:name="com.birabittoh.dq9recompiled.DQ9RecompiledActivity"
             android:label="DQ9Recompiled"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode"
-            android:screenOrientation="fullSensor"
+            android:screenOrientation="fullUser"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
 

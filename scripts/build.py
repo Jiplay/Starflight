@@ -4,8 +4,12 @@
 Runs the two CMake projects from the README (the bank generator in build/ and
 ndsrecomp's runner in build-runner/) with the per-platform flags each needs,
 then copies the runner to the repo root as DQ9Recompiled[.exe].
+
+With --android the banks are still made on the host, and the runner is
+cross-compiled into build-android/libnds_runner.so for the APK (android/).
 """
 import argparse
+import contextlib
 import hashlib
 import os
 import platform
@@ -26,6 +30,13 @@ DISPLAY_NAME = "Starflight"
 BANK_BUILD_DIR = "build"
 NDSRECOMP_DIR = os.path.join("ext", "ndsrecomp")
 RUNNER_BUILD_DIR = "build-runner"
+ANDROID_BUILD_DIR = "build-android"
+ANDROID_ABI = "arm64-v8a"
+ANDROID_PLATFORM = "android-28"
+# SDL3 for Android (shared), installed here by a local build of it.
+ANDROID_SDL3_DIR = os.path.join("build-android-sdl3", "install", "lib", "cmake", "SDL3")
+# Discord's Social SDK (Rich Presence on Android): not in git, optional.
+DISCORD_AAR = os.path.join("android", "app", "libs", "discord_partner_sdk.aar")
 # The ROM the banks are built from, unpacked; dq9.nds is unpacked into it.
 ROM_FILE = "dq9.nds"
 ROM_DIR = os.path.join("assets", "YDQP")
@@ -131,40 +142,84 @@ def cmake_path(path):
     return os.path.abspath(path).replace("\\", "/")
 
 
-def apply_submodule_patches(prefix, directory):
-    """Applies patches/<prefix>*.patch to the submodule in `directory`.
+def apply_ndsrecomp_patches():
+    """Applies patches/ndsrecomp-*.patch to the ndsrecomp submodule.
 
-    Changes we need from a submodule that it does not have yet. A patch that
-    is already in the tree (a rerun, or a submodule that has the change) is
-    skipped, so this is safe on every build.
+    Changes we need from it that it does not have yet. They stay in the tree:
+    the bank build and the runner both read them. One that is already there (a
+    rerun, or a submodule that has the change) is skipped.
     """
-    patch_dir = "patches"
-    if not os.path.isdir(patch_dir):
-        return
-    for name in sorted(os.listdir(patch_dir)):
-        if not (name.startswith(prefix) and name.endswith(".patch")):
+    for name in sorted(os.listdir("patches")) if os.path.isdir("patches") else []:
+        if not (name.startswith("ndsrecomp-") and name.endswith(".patch")):
             continue
-        patch = os.path.abspath(os.path.join(patch_dir, name))
+        patch = os.path.abspath(os.path.join("patches", name))
         already = subprocess.run(
-            ["git", "-C", directory, "apply", "--check", "--reverse", patch],
+            ["git", "-C", NDSRECOMP_DIR, "apply", "--check", "--reverse", patch],
             capture_output=True).returncode == 0
         if already:
             continue
         applied = subprocess.run(
-            ["git", "-C", directory, "apply", patch], capture_output=True)
+            ["git", "-C", NDSRECOMP_DIR, "apply", patch], capture_output=True)
         if applied.returncode != 0:
-            die(f"{name} does not apply to {directory}/: "
+            die(f"{name} does not apply to {NDSRECOMP_DIR}/: "
                 f"{applied.stderr.decode(errors='replace').strip()}")
-        print(f"applied {name} to {directory}/")
+        print(f"applied {name} to {NDSRECOMP_DIR}/")
 
 
-def apply_recomp_net_patches():
-    apply_submodule_patches("recomp-net-", RECOMP_NET_DIR)
+def recomp_net_git(*args):
+    return subprocess.run(["git", "-C", RECOMP_NET_DIR, *args], capture_output=True)
 
 
-def apply_ndsrecomp_patches():
-    # macOS link fix, until ndsrecomp has it.
-    apply_submodule_patches("ndsrecomp-", NDSRECOMP_DIR)
+@contextlib.contextmanager
+def recomp_net_patches():
+    """Has patches/recomp-net-*.patch in the recomp-net submodule meanwhile.
+
+    Changes we need from recomp-net that it does not have yet. They are taken
+    out again at the end, even of a failed build, so the submodule stays clean.
+    One left in the tree by an interrupted build is taken out too; one that
+    recomp-net's own commit has is skipped.
+    """
+    applied = []  # (name, patch, {file: its times before})
+    try:
+        patches = sorted(os.listdir("patches")) if os.path.isdir("patches") else []
+        for name in patches:
+            if not (name.startswith("recomp-net-") and name.endswith(".patch")):
+                continue
+            patch = os.path.abspath(os.path.join("patches", name))
+            files = [line.split("\t")[2] for line in
+                     recomp_net_git("apply", "--numstat", patch).stdout.decode().splitlines()]
+            times = {}
+            for path in (os.path.join(RECOMP_NET_DIR, file) for file in files):
+                if os.path.exists(path):
+                    st = os.stat(path)
+                    times[path] = (st.st_atime_ns, st.st_mtime_ns)
+            if recomp_net_git("apply", "--check", "--reverse", patch).returncode == 0:
+                if recomp_net_git("diff", "--quiet", "HEAD", "--", *files).returncode != 0:
+                    applied.append((name, patch, times))
+                continue
+            result = recomp_net_git("apply", patch)
+            if result.returncode != 0:
+                die(f"{name} does not apply to {RECOMP_NET_DIR}/: "
+                    f"{result.stderr.decode(errors='replace').strip()}")
+            applied.append((name, patch, times))
+            print(f"applied {name} to {RECOMP_NET_DIR}/")
+            # As old as the newer of the file and the patch, so that only a
+            # change to either compiles it again.
+            patch_time = os.stat(patch).st_mtime_ns
+            for path, (atime, mtime) in times.items():
+                os.utime(path, ns=(atime, max(mtime, patch_time)))
+        yield
+    finally:
+        for name, patch, times in reversed(applied):
+            result = recomp_net_git("apply", "--reverse", patch)
+            if result.returncode != 0:
+                print(f"warning: {name} could not be taken out of {RECOMP_NET_DIR}/: "
+                      f"{result.stderr.decode(errors='replace').strip()}", file=sys.stderr)
+                continue
+            for path, ns in times.items():
+                if os.path.exists(path):
+                    os.utime(path, ns=ns)
+            print(f"took {name} out of {RECOMP_NET_DIR}/")
 
 
 def check_deps():
@@ -216,9 +271,12 @@ def ensure_venv():
     return py
 
 
-def default_sdl3_dir():
+def default_sdl3_dir(android=False):
     if os.environ.get("SDL3_DIR"):
         return os.environ["SDL3_DIR"]
+    if android:
+        found = os.path.exists(os.path.join(ANDROID_SDL3_DIR, "SDL3Config.cmake"))
+        return ANDROID_SDL3_DIR if found else None
     # On Windows there is no system SDL3; reuse EternalSonataReprise's static one.
     candidate = os.path.join("..", "EternalSonataReprise", "sdk", "cmake")
     if IS_WINDOWS and os.path.exists(os.path.join(candidate, "SDL3Config.cmake")):
@@ -459,8 +517,18 @@ def ensure_freebios_banks():
         ])
 
 
+def ndk_toolchain():
+    ndk = os.environ.get("ANDROID_NDK_HOME")
+    if not ndk:
+        die("--android needs ANDROID_NDK_HOME set to the Android NDK")
+    toolchain = os.path.join(ndk, "build", "cmake", "android.toolchain.cmake")
+    if not os.path.exists(toolchain):
+        die(f"no NDK toolchain file at {toolchain}")
+    return cmake_path(toolchain)
+
+
 def build_runner(args, compilers):
-    build_dir = runner_build_dir(args)
+    build_dir = ANDROID_BUILD_DIR if args.android else runner_build_dir(args)
     drop_stale_cache(build_dir, os.path.join(NDSRECOMP_DIR, "runner"))
     configure = [
         "cmake", "-G", "Ninja", "-S", os.path.join(NDSRECOMP_DIR, "runner"),
@@ -482,14 +550,19 @@ def build_runner(args, compilers):
         f"-DNDS_UPDATE_REPO={UPDATE_REPO}",
         f"-DNDS_UPDATE_ASSET_FORMAT={ASSET_FORMAT}",
         f"-DNDS_RELEASE_VERSION_OVERRIDE={args.version or ''}",
-    ] + compiler_args(compilers) + arch_args(args)
+    ]
+    # The NDK's toolchain file picks the compilers for Android.
+    if not args.android:
+        configure += compiler_args(compilers) + arch_args(args)
 
     # Hooks are baked into the banks unless --no-hooks, and then the runner
     # must link their handlers (a missing one fails the link).
     if not args.no_hooks:
+        run([sys.executable, os.path.join("scripts", "check-title-ram.py")])
         # The hooks' own text (res/lang/*.toml -> src/hooks/lang.generated.h).
         run([sys.executable, os.path.join("scripts", "gen-lang.py")])
         run([sys.executable, os.path.join("scripts", "versions.py")])
+        run([sys.executable, os.path.join("scripts", "gen-monsters.py")])
         # English place names for the Discord activity, from the ROM.
         run([sys.executable, os.path.join("scripts", "gen-map-names.py")])
         hooks_dir = os.path.join("src", "hooks")
@@ -499,15 +572,18 @@ def build_runner(args, compilers):
     else:
         configure.append("-DNDS_TITLE_HOOK_SOURCES=")
 
-    sdl3_dir = args.sdl3_dir or default_sdl3_dir()
+    sdl3_dir = args.sdl3_dir or default_sdl3_dir(args.android)
     if sdl3_dir:
         configure.append(f"-DSDL3_DIR={cmake_path(sdl3_dir)}")
+    elif args.android:
+        die("no SDL3 for Android found: pass --sdl3-dir <dir with SDL3Config.cmake> "
+            "or set SDL3_DIR")
     elif IS_WINDOWS:
         die("no SDL3 found: pass --sdl3-dir <dir with SDL3Config.cmake> or set SDL3_DIR")
 
     # The cartridge banner icon becomes the Windows .exe icon.
     rom = os.path.abspath(ROM_DIR)
-    if os.path.exists(os.path.join(rom, "rom.toml")):
+    if not args.android and os.path.exists(os.path.join(rom, "rom.toml")):
         configure.append(f"-DNDS_EXE_ICON_ROM={cmake_path(rom)}")
 
     # Netplay is on unless --no-online; recomp-net comes from its submodule
@@ -523,7 +599,18 @@ def build_runner(args, compilers):
     if companion:
         configure.append(f"-DNDS_RCOMP_ROOT={cmake_path(os.path.abspath(RCOMP_DIR))}")
 
-    if IS_WINDOWS:
+    if args.android:
+        aar = cmake_path(DISCORD_AAR) if os.path.exists(DISCORD_AAR) else ""
+        configure += [
+            f"-DCMAKE_TOOLCHAIN_FILE={ndk_toolchain()}",
+            f"-DANDROID_ABI={ANDROID_ABI}",
+            f"-DANDROID_PLATFORM={ANDROID_PLATFORM}",
+            "-DNDS_FLAT_ARM9_TIMING=ON",
+            "-DNDS_RUNNER_THINLTO=ON",
+            "-DNDS_LEAN_DIAGNOSTICS=ON",
+            f"-DNDS_DISCORD_SOCIAL_SDK_AAR={aar}",
+        ]
+    elif IS_WINDOWS:
         configure += [
             # C++ only, so the generated C banks are unaffected.
             "-DCMAKE_CXX_FLAGS=-DNOMINMAX -D_CRT_SECURE_NO_WARNINGS -D__WIN32__",
@@ -533,6 +620,8 @@ def build_runner(args, compilers):
     run(configure)
     run(["cmake", "--build", build_dir, "--parallel", str(args.jobs),
          "--target", "nds_runner"])
+    if args.android:
+        return  # the APK is Gradle's (android/)
 
     src = os.path.join(build_dir, f"nds_runner{EXE_SUFFIX}")
     dst = f"{PROJECT_NAME}{EXE_SUFFIX}"
@@ -620,6 +709,9 @@ def parse_args():
     p.add_argument("--banks-only", action="store_true",
                    help="Only generate the banks (and the FreeBIOS banks), e.g. before "
                         "building the runner with a cross toolchain")
+    p.add_argument("--android", action="store_true",
+                   help=f"Cross-compile the runner for Android ({ANDROID_ABI}) into "
+                        f"{ANDROID_BUILD_DIR}/; needs ANDROID_NDK_HOME")
     p.add_argument("--no-hooks", action="store_true",
                    help="Generate banks without config/hooks and link no hook handlers")
     p.add_argument("--firmware-banks", action="store_true",
@@ -628,7 +720,8 @@ def parse_args():
                    help="Keep the interpreter in the runner, for code no bank has: "
                         "logged as [fallback] instead of halting the game (default)")
     p.add_argument("--sdl3-dir", help="Directory with SDL3Config.cmake (default: $SDL3_DIR, "
-                                      "or ../EternalSonataReprise/sdk/cmake on Windows)")
+                                      "or ../EternalSonataReprise/sdk/cmake on Windows; "
+                                      f"with --android, {ANDROID_SDL3_DIR})")
     p.add_argument("--online", action=argparse.BooleanOptionalAction, default=True,
                    help="Build Netplay (online lobbies, NDS_ONLINE=ON; default); "
                         "--no-online builds the local-wireless-only runner")
@@ -661,10 +754,9 @@ def main():
         die("submodules missing: run `git submodule update --init --recursive`")
 
     apply_ndsrecomp_patches()
-    if args.online and not args.recomp_net:
-        apply_recomp_net_patches()
-
     check_deps()
+    if args.android and not args.banks_only:
+        ndk_toolchain()  # fail before the long bank build
     compilers = find_clang()
 
     if not args.runner_only:
@@ -678,6 +770,7 @@ def main():
             # The hooks' text, which the runner build would generate.
             run([sys.executable, os.path.join("scripts", "gen-lang.py")])
             run([sys.executable, os.path.join("scripts", "versions.py")])
+            run([sys.executable, os.path.join("scripts", "gen-monsters.py")])
             run([sys.executable, os.path.join("scripts", "gen-map-names.py")])
             write_ja_plan_inc()
             return
@@ -685,7 +778,9 @@ def main():
         die("generated/recomp missing: run without --runner-only first")
 
     write_ja_plan_inc()
-    build_runner(args, compilers)
+    patched = args.online and not args.recomp_net
+    with recomp_net_patches() if patched else contextlib.nullcontext():
+        build_runner(args, compilers)
 
 
 if __name__ == "__main__":

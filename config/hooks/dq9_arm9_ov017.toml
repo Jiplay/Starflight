@@ -9,23 +9,26 @@ sha1 = "9cf9f913fe54ac448ef5e5c089600ad1625d90f6"
 # The interaction prompt (the icon shown when the player can talk to an NPC
 # or check an object). ov17 0x0219B33C keeps the best target's icon index at
 # field+0x36B5; 0x0219AD84 (the same pixel-space pass) draws that sprite at
-# its fixed screen position between its own MTX_PUSH (0x0219B084) and
-# MTX_POP (0x0219B0A0). The hook, at the animation step between them,
-# scales the pushed matrix about the screen centre.
+# its world-anchored screen position between its own MTX_PUSH (0x0219B084)
+# and MTX_POP (0x0219B0A0). The hook, at the animation step between them
+# (r0 = the sprite), scales the pushed matrix about the icon's own anchor
+# point so it stays over the object. Handler: src/hooks/text_box_size.cpp.
 [[hook]]
-address = 0x0219B088      # bl 0x0204725C (step the icon's animation)
+address = 0x0219B088      # bl 0x0204725C (step the icon's animation, r0 = sprite)
 mode = "arm"
 name = "Dq9InteractPrompt"
+registers = ["r0"]
 
 # The prompt's touch area: 0x0219AA7C tests the release position (touch
 # +0x38/+0x3C, loaded into r5/r4 at 0x0219ACA8/0x0219ACAC) against the icon's
-# unscaled rect (x r3, y sp+0, size r6 x r0). The hook, right before the
-# compare, maps the position back through the scale the icon is drawn with.
+# unscaled rect (x r3, y [sp+0], size r6 x r0). The hook, right before the
+# compare, maps the position back through the scale the icon is drawn with
+# about its anchor point. Handler: src/hooks/text_box_size.cpp.
 [[hook]]
 address = 0x0219ACB0      # cmp r3, r5 (r5 = touch x, r4 = touch y)
 mode = "arm"
 name = "Dq9InteractPromptTouch"
-registers = ["r5", "r4"]
+registers = ["r5", "r4", "r3", "sp"]
 
 # Icons drawn over a world point (the sprite shown at a harvest spot, among
 # others): each site stores the projected position at sprite+0x1C/+0x20, then
@@ -190,3 +193,176 @@ name = "Dq9DetailedMonster"
 registers = ["r9", "sp"]
 on_true = "jump"
 jump_address = 0x021A2A4C # mov r0, #0xB0 ; mla r0, r9, r0, r8 (decompressed)
+
+# Widescreen: every field monster on screen. 0x021A1D98(field, area) draws the
+# area's up to 12 monsters, but only the 7 - n nearest the player, n being the
+# characters in the area (3 with a full party). That suits a 4:3 view; a wide
+# one shows more of them, which would come and go at its sides. The box test of
+# each (0x0207E98C) still skips those out of view.
+# Handler: src/hooks/screen_layouts.cpp.
+[[hook]]
+address = 0x021A1E24      # rsb r9, r4, #7 (r9 = how many to draw)
+mode = "arm"
+name = "Dq9WideMonsterCount"
+registers = ["r9"]
+when = "after"
+
+# Outfits that turn the character into a story character (handler:
+# src/hooks/outfit_figures.cpp; also in dq9_arm9.toml and dq9_arm9_ov023.toml).
+# 0x021B38C8(task) loads the parts of a character (task+8 = its slot) whose
+# worn item is not the one kept in the part's object (+2). At its entry, when
+# the character becomes a figure or stops being one, the body parts' are
+# cleared so that all of them load again. The party's detailed models
+# (src/hooks/detailed_characters.cpp) come and go the same way.
+[[hook]]
+address = 0x021B38C8      # push {r3-r11, lr} (r0 = the task)
+mode = "arm"
+name = "Dq9OutfitReload"
+registers = ["r0"]
+
+# 0x021B3E14 sets up each part's model from its loaded file, in place
+# (r9 = the part, r10 = the task, r2 = the file, r3 = its size). For a figure
+# the torso's becomes the story character's model, the body's draw nothing. A
+# detailed character's parts each become their detailed model.
+[[hook]]
+address = 0x021B3F6C      # bl 0x020360E4
+mode = "arm"
+name = "Dq9OutfitPart"
+registers = ["r9", "r10", "r2", "r3"]
+
+# Shared story and red chests for guests (handler: src/hooks/shared_story.cpp;
+# the rest in dq9_arm9.toml). 0x021CDCCC puts a piece of the host's flag
+# object in a joining guest's; the guest's own chests and quests are kept aside.
+[[hook]]
+address = 0x021CDD10      # bl 0x02001A40 (r0 = destination, r1 = source, r2 = size)
+mode = "arm"
+name = "Dq9StoryJoinPiece"
+
+# 0x021D2278 does the same with the host's quests.
+[[hook]]
+address = 0x021D22CC      # bl 0x02001A40
+mode = "arm"
+name = "Dq9StoryJoinQuests"
+registers = ["r0", "r1", "r2"]
+
+# The end of a join (0x021B0DB8), once the object is the host's world's and
+# the copy for the host's later changes is made (0x0206E71C).
+[[hook]]
+address = 0x021B0E64      # mov r0, r6 ; bl 0x0206DF24
+mode = "arm"
+name = "Dq9StoryJoined"
+
+# The story's scenes, for every player on the map. 0x021BBFC4 loads a scene
+# (r9 = its task): the header has been read here.
+[[hook]]
+address = 0x021BC23C      # ldr r1, [r9, #0x74]
+mode = "arm"
+name = "Dq9StorySceneLoaded"
+registers = ["r9"]
+
+# Its end: the host tells the others that a shared scene starts.
+[[hook]]
+address = 0x021BC600      # cmp r0, #0 (r0 = solo or host, from 0x0202C518)
+mode = "arm"
+name = "Dq9StorySceneStarting"
+registers = ["r0", "r9"]
+
+[[hook]]
+address = 0x021BC74C      # strb r1, [sp, #8] (0x021BC6E0, building message 0x8E)
+mode = "arm"
+name = "Dq9StorySceneMessage"
+registers = ["r1"]
+
+# Message 0x8E arriving (0x021CD748), for this map.
+[[hook]]
+address = 0x021CD858      # mov r0, r11 ; bl 0x02046B18
+mode = "arm"
+name = "Dq9StorySceneArrived"
+registers = ["r4", "r9", "r11"]
+on_true = "jump"
+jump_address = 0x021CD9DC # add sp, sp, #8 ; pop {r3-r11, pc}
+on_false = "continue"
+
+# The field's frame (0x021941FC), where a guest that was busy asks the host
+# for the scene it missed.
+[[hook]]
+address = 0x02194264      # mov r0, r4 ; bl 0x02046B18
+mode = "arm"
+name = "Dq9StorySceneRetry"
+registers = ["r4", "r6"]
+
+[[hook]]
+address = 0x021942B4      # bl 0x021CD6D8 (r0 = the message)
+mode = "arm"
+name = "Dq9StorySceneRequest"
+registers = ["r0"]
+
+# The icon over the person in reach (0x021A476C): one who gives quests (kind 3)
+# has the quest one (15) for the host or alone, and a plain one (2) for a guest.
+[[hook]]
+address = 0x021A49C8      # cmp r0, #0 (r0 = the host or alone, from 0x0202C518)
+mode = "arm"
+name = "Dq9QuestPrompt"
+registers = ["r0"]
+
+# The chest task 0x021ADCB0, its first state: a guest at a red chest got a
+# message that only the host can open it (r0 = visiting, from 0x0202C550); not
+# with the host's shared story on.
+[[hook]]
+address = 0x021ADDEC      # cmp r0, #0
+mode = "arm"
+name = "Dq9ChestAllowGuest"
+registers = ["r0"]
+
+# Its opened flag, 530 + n, goes to every player (message 0x91, kind 1): not
+# sent by a guest, and taken (0x021CDB4C) only by a guest without its own.
+[[hook]]
+address = 0x021AE564      # bl 0x021CDB00
+mode = "arm"
+name = "Dq9ChestOwnFlag"
+on_true = "jump"
+jump_address = 0x021AE568 # b 0x021AE58C
+on_false = "continue"
+
+[[hook]]
+address = 0x021CDBD0      # bl 0x0206DF7C
+mode = "arm"
+name = "Dq9ChestOthersFlag"
+registers = ["r2"]
+on_true = "jump"
+jump_address = 0x021CDBD4 # pop {r4-r6, pc}
+on_false = "continue"
+
+# Another player's chest opening, seen here (message 0xA4, 0x021CFDA0).
+[[hook]]
+address = 0x021CFDD8      # bl 0x02015AA8 (r0 = the chest)
+mode = "arm"
+name = "Dq9ChestOthersOpening"
+registers = ["r0"]
+
+# A battle's experience arriving (message 106, 0x021CD608), or a player's answer
+# to a legacy boss (the hooks in dq9_arm9_ov023.toml).
+[[hook]]
+address = 0x021CD638      # mov r0, r5 (r4 = the body)
+mode = "arm"
+name = "Dq9LevelMessageArrived"
+registers = ["r4"]
+on_true = "jump"
+jump_address = 0x021CD6D0 # the end
+on_false = "continue"
+
+# Zoom and the chimaera wing in multiplayer (handler:
+# src/hooks/zoom_message.cpp; also in dq9_arm9_ov002.toml). The flight sends
+# message 17 with kind 3, which nobody uses, through 0x021CE014: it takes the
+# destination along. 0x021CE054 receives message 17.
+[[hook]]
+address = 0x021CE048      # bl 0x0205E340 (r1 = the message, 20 bytes)
+mode = "arm"
+name = "Dq9ZoomSent"
+registers = ["r1"]
+
+[[hook]]
+address = 0x021CE054      # push {r4-r8, lr} (r0 = sender, r1 = the message)
+mode = "arm"
+name = "Dq9ZoomArrived"
+registers = ["r1"]

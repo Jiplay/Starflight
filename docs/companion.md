@@ -36,7 +36,8 @@ pairing.
 ## What is sent
 
 * The save slot you play, as the game keeps it (28644 bytes from the slot's
-  start, blob `save`), when the game starts and each time you save. The app
+  start, blob `save`, and after them the counts of the monsters the game adds
+  to the list), when the game starts and each time you save. The app
   reads everything else from it: characters, bag, bestiary, quests, recipes,
   accolades, records, maps.
 * While you play, the same blob kept up to date from memory once a second:
@@ -44,6 +45,14 @@ pairing.
   accolades and battle records, canvassed guests and a few more sections the
   game saves as they are. The party's characters, quests and treasure maps
   change only when you save.
+* The monsters a mod adds to the Defeated Monster List (`monsters`, once):
+  their names, descriptions, statistics, moves and items. The app knows only
+  the original game's by itself. Only a hash goes out at first. The server asks
+  for the rest if its owner approved exactly this data and no other game has sent
+  it yet, keeps it in memory and never stores it; your browser keeps the last
+  copy for when the game is closed. Data that is not approved stays here, as
+  `companion/relay_monsters.bin`, and the log says so: the server's owner needs
+  that file to approve it.
 * In battle, twice a second (blob `battle`, removed when it ends): each
   fighter's HP, MP, their maximums and status bits, with the monsters'
   species and letters. The app's Characters page shows the enemies and the
@@ -56,7 +65,8 @@ pairing.
   that day's reward; it shows on the timeline. Your other goals are read from the save
   on the server, which asks for a screenshot of each in the same way.
 * Screenshots of the game as the window shows it, at its size there: Print
-  Screen takes one, and the app can ask for one. The world goes up as a JPEG
+  Screen, a press of the left stick or the touch button takes one (and saves it on the device
+  as PNGs, paired or not), and the app can ask for one. The world goes up as a JPEG
   and everything drawn over it as a separate transparent PNG: menus and text
   (the 2D in front of the 3D, and the message windows, battle text and HUD
   the game draws with the 3D engine in screen space, told apart by their

@@ -16,6 +16,14 @@ downloading = "Downloading {version} {percent}"
 # The last row: closes the game (src/hooks/options_row.cpp).
 quit = "Quit game"
 
+# The battle menu's Misc. list and its speeds (src/hooks/battle_speed.cpp).
+[battle_menu]
+speed = "Battle Speed"
+normal = "Normal"
+fast = "Fast"
+faster = "Faster"
+fastest = "Fastest"
+
 # The Misc. list's Options row (src/hooks/camp_options.cpp).
 [camp_menu]
 options_description = "Change the general, display and control settings."
@@ -77,15 +85,18 @@ discord_activity = "Discord activity"
 input_gamepad_layout = "Gamepad layout"
 title_skip_intros = "Skip intros"
 title_skip_text = "Skip text"
+title_battle_speed = "Battle speed"
 title_unlimited_quests = "Unlimited quests"
 title_zoom_indoors = "Zoom indoors"
 title_whole_grottoes = "Whole grottoes"
 title_detailed_models = "Detailed models"
+title_special_costumes = "Special Costumes"
 title_recent_commands = "Last used first"
 title_camera_mode = "Camera zoom"
 title_camera_distance = "Manual camera distance"
-title_unlock_camera_rotation = "Unlock camera rotation"
+title_unlock_camera_rotation = "Free camera"
 title_autosave = "Autosave"
+title_shared_story = "Shared story"
 title_camera_buttons = "Extra btn. opacity"
 title_language = "Language"
 title_ui_size = "UI size"
@@ -101,7 +112,10 @@ v_integer_pixel_perfect = "Integer"
 v_bilinear = "Bilinear"
 v_nearest_neighbor = "Nearest neighbor"
 v_off_fixed = "Off"
+v_normal = "Normal"
 v_fast = "Fast"
+v_faster = "Faster"
+v_fastest = "Fastest"
 v_accurate = "Accurate"
 v_hold = "Hold"
 v_toggle = "Toggle"
@@ -171,15 +185,18 @@ d_discord_activity = "Shows your hero, level and whereabouts on your Discord pro
 d_input_gamepad_layout = "By label, pad A is DS A. By position, the pad's right button is DS A."
 d_title_skip_intros = "Skips the logos and the opening movie when the game starts."
 d_title_skip_text = "Pressing B, the right mouse button or two fingers shows the rest of a message at once."
+d_title_battle_speed = "How fast a battle's animations and timers run. Also under Misc. in battle."
 d_title_unlimited_quests = "Lifts the limit of 8 quests accepted at once."
 d_title_zoom_indoors = "Lets Zoom and the chimaera wing work under a roof too."
 d_title_whole_grottoes = "Draws a whole grotto floor at once, not just the part round the party. Needs more CPU."
-d_title_detailed_models = "Monsters in the field use their more detailed battle models."
+d_title_detailed_models = "The party, and monsters in the field, use more detailed models."
+d_title_special_costumes = "Wearing a special guest's entire equipment set changes you into that guest."
 d_title_recent_commands = "In battle, each character's last used spells, abilities and items come first. Saving keeps them."
 d_title_camera_mode = "Auto follows the window size. Manual uses the distance set with the mouse wheel or the right stick."
 d_title_camera_distance = "How far the camera sits in Manual zoom. Above 100% zooms out."
 d_title_unlock_camera_rotation = "Lets L and R turn the field camera all the way round. L+R resets it."
-d_title_autosave = "Quick saves in the background after a battle and on entering another area."
+d_title_autosave = "Quick saves after battles, on story or quest progress and on entering another area."
+d_title_shared_story = "Guests at your story point progress too."
 d_title_camera_buttons = "On-screen buttons for play without a pad. Off hides them."
 d_title_language = "The game's text language."
 d_title_ui_size = "Keeps text boxes and menus at a fixed size, so a big window shows more of the scene."
@@ -216,7 +233,7 @@ cloud_off = "Cloud save: after pairing"
 cloud_checking = "Cloud save: checking"
 cloud_synced = "Cloud save: up to date"
 cloud_uploading = "Cloud save: waiting to upload"
-cloud_newer = "Load the newer save ({})"
+cloud_newer = "Load the cloud save ({})"
 cloud_confirm = "Press again: unsaved play is lost"
 cloud_elsewhere = "Cloud save: playing on {}"
 cloud_locked = "Cloud save: off, the game is open twice"
@@ -244,6 +261,7 @@ d_title_mult_exp = "Multiplies the experience points won in battle."
 d_title_mult_gold = "Multiplies the gold won in battle."
 d_title_mult_drops = "Multiplies the chance that defeated enemies drop an item."
 d_locked_by_host = "Set by the host while you visit another world."
+d_locked_by_portal = "It can't be changed while the portal is open."
 v_0_25x = "0.25x"
 v_0_5x = "0.5x"
 v_0_75x = "0.75x"
@@ -263,6 +281,8 @@ prompt = "Write a chat message"
 # more), time_ms (a minute or more) or time_s gives it.
 [close]
 lost = "Your progress since the last save ({}) will be lost."
+load = "Load"
+load_ask = "Load slot {}? Unsaved progress will be lost."
 keep_playing = "Keep playing"
 quit = "Quit"
 quick_save = "Quick save and quit"
@@ -272,3 +292,45 @@ sure = "Quit without saving? Your progress since the last save ({}) will be lost
 time_hm = "{h} h {m} min"
 time_ms = "{m} min {s} s"
 time_s = "{s} s"
+
+# Shared story, what a guest is told of its own story, and the host when
+# one arrives (guest_joined), in the chat's
+# lines (src/hooks/shared_story.cpp): at most 240 bytes of UTF-8.
+[shared_story]
+joined = "You'll progress through the story together."
+joined_behind = "The host is further in the story than you. Your own story won't progress here."
+joined_ahead = "You're further in the story than the host. Your own story won't progress until they catch up."
+caught_up = "The host has caught up. You'll progress through the story together from here."
+left = "Your story has progressed. Don't forget to save!"
+left_unchanged = "Your story hasn't changed. Don't forget to save!"
+guest_joined = "A guest has joined. If they're at the same point in the story as you, you'll progress together."
+
+# In multiplayer, when another player leaves with Zoom, a chimaera wing, Evac or
+# an Evac-u-bell, in the chat's lines (src/hooks/zoom_message.cpp).
+[zoom_message]
+zoom = "{name} zoomed to {place}."
+wing = "{name} used a chimaera wing to fly to {place}."
+evac = "{name} used Evac to get out."
+bell = "{name} used an Evac-u-bell to get out."
+
+# The question before Shared story is turned on (src/hooks/shared_story.cpp),
+# in plain UTF-8 like [close]; it must fit a 256 x 192 screen.
+[shared_story_beta]
+warning = "Shared story is still in beta: it may not work correctly and could corrupt your save file."
+backup = "Back up your save first: choose Export save file in the main menu, or use the companion app's cloud save."
+turn_on = "Turn it on"
+keep_off = "Keep it off"
+
+# Which save to play, when the companion server has another one than this device
+# (src/hooks/companion.cpp), in plain UTF-8 like [close]; it must fit a
+# 256 x 192 screen. {} is a date and time.
+[cloud_save]
+newer = "There is a newer save in the cloud. Do you want to load it?"
+older = "The save in the cloud is older than the one on this device. Do you want to load it anyway?"
+found = "There is a save in the cloud. Do you want to load it?"
+cloud = "Cloud: {}"
+here = "Here: {}"
+restart = "Loading it restarts the game."
+load = "Load the cloud save"
+keep = "Keep this save"
+not_now = "Not now"

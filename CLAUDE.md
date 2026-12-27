@@ -77,12 +77,18 @@ backups. Test save changes on a copy: `./DQ9Extended --save-path <copy>`.
 its code bank's SHA-1); handlers in `src/hooks/`. Memory and save bytes the
 hooks use beyond the game's own:
 
-- title RAM 0x08000000-0x08400000, split in `src/hooks/title_ram.h` (inn
-  guests, Detailed models' battle models, quest slots past 8). Free ITCM is
-  not free under DQ9 Extended.
+- title RAM 0x08000000-0x08400000, split in `src/hooks/title_ram.h`, and
+  full: upstream's hooks fill it but for the 4 KB the quest slots past 8 are
+  in. Upstream writes the addresses in each file: when merging, give each its
+  part in `title_ram.h` (`scripts/check-title-ram.py` stops the build on one
+  left). Free ITCM is not free under DQ9 Extended.
 - save file: the game writes [0x10, 0x6FF4) and [0x8010, 0xEFF4); DQ9
   Extended keeps [0x7000, 0x71B8) of each copy; the quest list
-  (`quest_limit.cpp`) is from 0x7200 (0xF200).
+  (`quest_limit.cpp`) is from 0x7200 (0xF200). Upstream's named blocks
+  (`save_blocks.h`, the added monsters' counts) come after the 64 KB: v0.3.1
+  and older refuse a save that has them.
+- Shared story is off in this build (`kAvailable` in `shared_story.cpp`): its
+  lists of the story's quests and flags do not know Extended's (185-188).
 
 ## DQ9 Extended
 

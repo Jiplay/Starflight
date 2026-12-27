@@ -13,10 +13,12 @@
 // block it belongs to. See config/hooks/dq9_arm9.toml for the guest code.
 //
 // Neither place is one DQ9 Extended uses: it fills the free end of ITCM
-// with code and keeps its bigger bag in the save from 0x7000. Builds before
-// this one used both (ITCM 0x01FFF280, the save from 0x6FF4); what they
-// left is still read: a savestate's slots in ITCM (EnsureSlots), a save's
-// list at 0x6FF4 (Dq9QuestLoad).
+// with code and keeps its bigger bag in the save from 0x7000. Older builds
+// used other places (ITCM 0x01FFF280, then title RAM 0x083F0000; the save
+// from 0x6FF4); what they left is still read: a savestate's slots
+// (EnsureSlots), a save's list at 0x6FF4 (Dq9QuestLoad).
+#include "quest_limit.h"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -66,8 +68,11 @@ constexpr uint32_t kSaveBlock = kSlots + kQuests * kSlotSize;  // kBlockSize
 static_assert(kSaveBlock + kBlockSize <= dq9::title_ram::kQuestsEnd,
               "past the quests' part of title RAM");
 
-// Where builds before this one kept the slots: the free end of ITCM, past
-// the game's ITCM image and bss. DQ9 Extended puts code there.
+// Where older builds kept the slots, for their savestates: Starflight up to
+// v0.3.1 in title RAM, marker first, where the models' texture page is now;
+// before it the free end of ITCM, past the game's ITCM image and bss, where
+// DQ9 Extended puts code.
+constexpr uint32_t kLegacyMarker = dq9::title_ram::kBase + 0x3F0000u;
 constexpr uint32_t kLegacySlots = 0x01FFF280u;
 
 // The save file's bytes after each copy of the game's image: the game
@@ -139,7 +144,7 @@ void SetQuestState(uint32_t id, uint32_t state) {
 
 // Maps title RAM for the slots past 8 and marks it as holding them. Past 8
 // quests with no marker, the slots are a savestate's from a build that kept
-// them in ITCM: they come back from there, as far as they still read as
+// them elsewhere: they come back from there, as far as they still read as
 // accepted quests. False if title RAM cannot be mapped.
 bool EnsureSlots() {
     if (!dq9::title_ram::Map()) return false;
@@ -147,16 +152,18 @@ bool EnsureSlots() {
     bus_write_u32(kMarker, kMarkerValue);
     const uint32_t count = Count();
     if (count <= kGameMax) return true;
+    const bool moved = bus_read_u32(kLegacyMarker) == kMarkerValue;
+    const uint32_t from = moved ? kLegacyMarker + 0x10u : kLegacySlots;
     std::vector<Slot> slots;
-    for (const Slot& s : ReadSlots(kLegacySlots, std::min(count, kQuests))) {
+    for (const Slot& s : ReadSlots(from, std::min(count, kQuests))) {
         const bool dup = std::any_of(slots.begin(), slots.end(),
             [&](const Slot& k) { return k.Id() == s.Id(); });
         if (s.Id() < kQuests && !dup && QuestState(s.Id()) == 2u) slots.push_back(s);
     }
     std::sort(slots.begin(), slots.end(),
               [](const Slot& a, const Slot& b) { return a.Id() < b.Id(); });
-    std::fprintf(stderr, "[dq9-quests] %zu of %u slots back from ITCM\n",
-                 slots.size(), count);
+    std::fprintf(stderr, "[dq9-quests] %zu of %u slots back from %s\n",
+                 slots.size(), count, moved ? "v0.3.1's place" : "ITCM");
     WriteSlots(slots);
     return true;
 }
@@ -234,6 +241,13 @@ void ClearTails(bool keep = false) {
 }
 
 }  // namespace
+
+bool dq9::HasQuestSlot(uint32_t row) {
+    const uint32_t count = std::min(Count(), kQuests);
+    const std::vector<Slot> slots = ReadSlots(Base(count), count);
+    return std::any_of(slots.begin(), slots.end(),
+                       [&](const Slot& s) { return s.Id() == row; });
+}
 
 // After an instruction that points a register at the game's slots
 // (mgr+4): while the slots are in title RAM, point it there.

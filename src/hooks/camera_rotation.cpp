@@ -1,6 +1,6 @@
-// Unlock camera rotation: lets L and R turn DQ9's field camera all the way
+// Free camera: lets L and R turn DQ9's field camera all the way
 // round instead of stopping 45 degrees either side of the default (Game >
-// Unlock camera rotation, [title] unlock_camera_rotation in settings.toml).
+// Free camera, [title] unlock_camera_rotation in settings.toml).
 // Off leaves the game untouched; L+R still resets the camera. See
 // config/hooks/dq9_arm9.toml for the guest code.
 //
@@ -8,19 +8,18 @@
 // off by default; else their opacity, 25% to 100%): on-screen buttons (ndsrecomp runner/src/touch_buttons.h) for
 // play without a pad. Two hold L and R to turn the camera, halfway down the
 // left and right edges of the top screen, and one holds B to emote, at the
-// bottom center (a latch: B stays down, and a tap on an emote on the
-// touchscreen presses its D-pad direction), and in its place, while flying
-// the Starflight Express, one holds A to land, all shown while the field is
-// being walked (a turn button hides while the camera is at its limit that
-// way, with the rotation locked, unless the other one is held). Touching
-// both turn buttons at once holds L+R, which recenters the camera as on a
-// pad. The runner's fast-forward toggle shows at the top center whenever
+// top (a latch: B stays down, and a tap on an emote on the touchscreen
+// presses its D-pad direction), all shown while the field is being walked
+// (a turn button hides while the camera is at its limit that way, with the
+// rotation locked, unless the other one is held). Touching both turn buttons
+// at once holds L+R, which recenters the camera as on a pad. The runner's
+// fast-forward toggle and screenshot button show at the top center whenever
 // the option is on. With it on, a touch on either screen (not on these
 // buttons) also stops an emote that loops until a face button.
 //
 // The pad's right stick is L and R too, everywhere in the game: left and
-// right hold L and R, pressing it holds both (which recenters the field
-// camera); L and R still work. Up and down on it still zoom (Camera zoom).
+// right hold L and R; L and R still work. Up and down on it still zoom
+// (Camera zoom).
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -37,7 +36,7 @@ constexpr const char* kChoices[] = {"Off", "On"};
 
 constexpr NdsTitleSetting kUnlockRotation = {
     "unlock_camera_rotation",
-    "Unlock camera rotation",
+    "Free camera",
     "Lets L and R turn the field camera all the way round. Off, it stops "
     "45 degrees either side, as in the original. L+R still resets it.",
     0, 1, 1,
@@ -140,25 +139,7 @@ uint8_t CameraAtLimit() {
     return 0;
 }
 
-// Flying the Starflight Express: the sky is map 10100 (the current map id
-// at 0x020FB3F0, as the Discord activity reads it; the sea is 10000).
-// There A lands and B (or any tap on the touchscreen) asks to go inside
-// the train, so without a pad there is no way down. Shown while the
-// field's input state is idle, as for EmoteReady: not with the "go
-// inside?" prompt or an event up.
-constexpr uint32_t kMapId = 0x020FB3F0;
-constexpr uint16_t kSkyMap = 10100;
-
-bool FlightReady() {
-    if (bus_read_u16(kMapId) != kSkyMap) return false;
-    const uint32_t field = bus_read_u32(0x021D82E0 + 4);
-    if (!InMainRam(field, 16516)) return false;
-    const uint32_t state = bus_read_u32(field + 14076);
-    return InMainRam(state, 4) && bus_read_u32(state) == 0;
-}
-
 std::atomic<bool> g_field_at_swap{false};
-std::atomic<bool> g_flight_ready_at_swap{false};
 std::atomic<uint8_t> g_camera_limit_at_swap{0};
 std::atomic<bool> g_emote_ready_at_swap{false};
 // KEYINPUT as the guest sees it (bits low while held).
@@ -322,40 +303,13 @@ const NdsTouchButtonSpec kEmote = {
         "..#.....#..",
         "...#####...",
     },
-    NdsTouchButtonPlace::TopCenterNext,
+    NdsTouchButtonPlace::TopCenter,
     kKeyB,
     EmoteShown,
     // B stays held after the tap, while an emote is picked on the
     // touchscreen, which presses its direction.
     true,
     EmotePick,
-};
-
-bool LandShown() {
-    return CameraButtonsShown() &&
-           g_flight_ready_at_swap.load(std::memory_order_relaxed);
-}
-
-constexpr uint16_t kKeyA = 1u << 0;
-
-// In the emote button's place (beside the fast-forward one), which never
-// shows in the sky.
-const NdsTouchButtonSpec kLand = {
-    {
-        // An arrow down onto the ground.
-        "...........",
-        ".....#.....",
-        ".....#.....",
-        ".....#.....",
-        "...#####...",
-        "....###....",
-        ".....#.....",
-        "...........",
-        ".#########.",
-    },
-    NdsTouchButtonPlace::TopCenterNext,
-    kKeyA,
-    LandShown,
 };
 
 // Some emotes loop until A, B, X or Y is pressed (0x02053644, see the hook
@@ -389,7 +343,8 @@ constexpr uint32_t kTouch = 0x02114E54u;
 // The right stick is L and R (nds_title_camera_stick), always.
 bool CameraStickActive() { return true; }
 
-bool FastForwardShown() {
+// Fast-forward and screenshot.
+bool RunnerButtonsShown() {
     return nds_title_setting_value(kCameraButtonsId) != 0;
 }
 
@@ -400,11 +355,13 @@ bool RegisterButtons() {
         nds_touch_button_register(&kTurnLeft),
         nds_touch_button_register(&kTurnRight),
         nds_touch_button_register(&kEmote),
-        nds_touch_button_register(&kLand),
         nds_touch_button_fast_forward(),
+        nds_touch_button_screenshot(),
     };
     nds_touch_button_set_query(nds_touch_button_fast_forward(),
-                               FastForwardShown);
+                               RunnerButtonsShown);
+    nds_touch_button_set_query(nds_touch_button_screenshot(),
+                               RunnerButtonsShown);
     for (const int id : ids)
         nds_touch_button_set_opacity_query(id, ButtonsOpacity);
     return true;
@@ -426,8 +383,6 @@ void SampleCameraButtons() {
                                  std::memory_order_relaxed);
     g_emote_ready_at_swap.store(field && EmoteReady(),
                                 std::memory_order_relaxed);
-    g_flight_ready_at_swap.store(field && FlightReady(),
-                                 std::memory_order_relaxed);
     g_keys_at_swap.store(bus_read_u16(0x04000130), std::memory_order_relaxed);
     g_swaps.fetch_add(1, std::memory_order_relaxed);
     // Top screen clicks from before the emote's loop do not stop it.

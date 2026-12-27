@@ -15,6 +15,7 @@
 
 #include "battle_multipliers.h"
 #include "lang.h"
+#include "shared_story.h"
 #include "title_hooks.h"
 #include "title_menu.h"
 #include "title_update.h"
@@ -156,10 +157,17 @@ inline bool Steps(const Row& row) {
             row.item.type == NdsTitleMenuRowType::Choice);
 }
 
-// Shown but not changeable: the battle multipliers while visiting another
-// player's world, where the host's values apply (and are shown).
+// Shown but not changeable: the battle multipliers and the shared story while
+// visiting another player's world, where the host's values apply (and are
+// shown).
+inline bool LockedByHost(const NdsTitleMenuRow& row) {
+    return dq9::IsHostSetting(row.key) && dq9::VisitingAnotherWorld();
+}
+
+// The shared story also for the host, as long as the portal is open.
 inline bool Locked(const NdsTitleMenuRow& row) {
-    return dq9::IsBattleMultiplier(row.key) && dq9::VisitingAnotherWorld();
+    return LockedByHost(row) || (row.key == "title.shared_story" &&
+                                 dq9::SharedStoryLocked());
 }
 
 // The pages' layout: which category each row goes in, and the order of the
@@ -174,8 +182,9 @@ inline bool Locked(const NdsTitleMenuRow& row) {
 //             keyboard (the keys, in two parts: buttons, then the D-pad
 //             and fast-forward),
 //             and the gamepad layout
-//   Quality of life  intros, text speed, quest limit, Zoom, last used
-//             spells, abilities and items first, camera rotation, autosave
+//   Quality of life  intros, text speed, battle speed, quest limit, Zoom, last used
+//             spells, abilities and items first, camera rotation, autosave,
+//             shared story
 //   Multipliers  battle damage, EXP, gold and drops
 //   Versions  last: VersionRows, not settings
 // Only the category changes: the keys, and so settings.toml, stay as they
@@ -232,13 +241,16 @@ inline constexpr Placement kLayout[] = {
     {"title.ff_speed", "Controls"},
     {"title.skip_intros", "Quality of life"},
     {"title.skip_text", "Quality of life"},
+    {"title.battle_speed", "Quality of life"},
     {"title.unlimited_quests", "Quality of life"},
     {"title.zoom_indoors", "Quality of life"},
     {"title.whole_grottoes", "Quality of life"},
     {"title.detailed_models", "Quality of life"},
+    {"title.special_costumes", "Quality of life"},
     {"title.recent_commands", "Quality of life"},
     {"title.unlock_camera_rotation", "Quality of life"},
     {"title.autosave", "Quality of life"},
+    {"title.shared_story", "Quality of life"},
     {"title.mult_damage_dealt", "Multipliers"},
     {"title.mult_damage_taken", "Multipliers"},
     {"title.mult_exp", "Multipliers"},
@@ -302,7 +314,7 @@ inline std::vector<NdsTitleMenuRow> Arranged(std::vector<NdsTitleMenuRow> rows) 
 }
 
 inline int ValueOf(const Model& model, const NdsTitleMenuRow& row) {
-    if (Locked(row)) return dq9::HostMultiplier(row.key);
+    if (LockedByHost(row)) return dq9::HostValue(row.key);
     const auto it = model.pending.find(row.key);
     return it != model.pending.end() ? it->second : row.value;
 }
@@ -354,7 +366,7 @@ inline std::string CompanionText(const std::string& label) {
         {"Cloud save: checking", "cloud_checking"},
         {"Cloud save: up to date", "cloud_synced"},
         {"Cloud save: waiting to upload", "cloud_uploading"},
-        {"Load the newer save ({})", "cloud_newer"},
+        {"Load the cloud save ({})", "cloud_newer"},
         {"Press again: unsaved play is lost", "cloud_confirm"},
         {"Cloud save: playing on {}", "cloud_elsewhere"},
         {"Cloud save: off, the game is open twice", "cloud_locked"},
@@ -428,7 +440,11 @@ inline std::string DescriptionText(const Model& model, const Row& row) {
     case Row::Kind::Category:
         return Text("d_cat_" + Slug(row.section), "");
     case Row::Kind::Item:
-        if (Locked(row.item)) return Text("d_locked_by_host", "Set by the host.");
+        if (LockedByHost(row.item))
+            return Text("d_locked_by_host", "Set by the host.");
+        if (Locked(row.item))
+            return Text("d_locked_by_portal",
+                        "It can't be changed while the portal is open.");
         if (IsNetplayToggle(row.item)) {  // its description is the server's state
             // Local never contacts the server: no status to show.
             if (ValueOf(model, row.item) == 0)
@@ -589,6 +605,13 @@ inline std::string Signature(const Model& model) {
 
 inline bool SetValue(Model& model, const NdsTitleMenuRow& row, int value) {
     if (value == ValueOf(model, row)) return false;
+    // Turned on by the answer, if at all: the row then follows by itself, once
+    // an "off" asked for before no longer stands for its value.
+    if (row.key == "title.shared_story" && value != 0) {
+        model.pending.erase(row.key);
+        dq9::AskSharedStory();
+        return false;
+    }
     model.pending[row.key] = value;
     nds_title_menu_set(row.key, value);
     return true;

@@ -16,6 +16,10 @@ on:
       - 'config/recompiled.toml'
       - 'res/lang/**'
       - 'scripts/versions.py'
+      - 'scripts/check-title-ram.py'
+      - 'scripts/gen-monsters.py'
+      - 'scripts/monster_defs.py'
+      - 'res/monsters/**'
       - 'patches/**'
       - 'tools/**'
       - 'requirements.txt'
@@ -68,7 +72,9 @@ jobs:
       - name: Generate the hooks' headers
         shell: bash
         run: |
+          python scripts/check-title-ram.py
           python scripts/gen-lang.py
+          python scripts/gen-monsters.py
           python scripts/versions.py
           python scripts/versions.py --check-readme
           python scripts/gen-map-names.py
