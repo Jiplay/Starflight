@@ -15,13 +15,20 @@
 // 2048 or more, one a frame at most, and they take one a frame too.
 //
 // Only while the player has control: a script that walks the hero expects the
-// game's own speed. In multiplayer it stays at 1x, as the other machines move
-// this player's character at the game's speed.
+// game's own speed.
+//
+// In multiplayer the host's value applies to everyone (battle_multipliers.h).
+// Each machine is sent where the other players are (0x021941FC), walks their
+// characters on by itself with the same function, pulls them towards the
+// place sent (0x020332BC) and puts them there when over 4096 away. So their
+// steps are scaled here too, or they would trail behind and jump.
 #include <cstdint>
 
+#include "battle_multipliers.h"
 #include "dq9_scene.h"
 #include "title_hooks.h"
 #include "title_settings.h"
+#include "walk_speed.h"
 
 namespace {
 
@@ -32,7 +39,7 @@ static_assert(kChoiceCount == sizeof(kValues) / sizeof(kValues[0]), "choices");
 
 constexpr NdsTitleSetting kWalkSpeed = {
     "walk_speed", "Walk speed",
-    "How fast the party walks. Always 1x in multiplayer.",
+    "How fast the party walks.",
     100, 300, 1, kChoices, kChoiceCount, kValues, 100};
 
 const int kWalkSpeedId = nds_title_setting_register(&kWalkSpeed);
@@ -42,6 +49,7 @@ constexpr uint32_t kGame = 0x020F33D8u;
 constexpr uint32_t kActors = kGame + 8u;  // the actors by id
 constexpr uint32_t kOwnId = kGame + 0x397Cu;  // u8, the player's own actor
 constexpr uint32_t kActorId = 4u;         // actor+: s16
+constexpr uint32_t kLeader = 0x1CAu;      // actor+: s8, the player it belongs to
 constexpr uint32_t kControl = 0x252u;     // hero+: u8, the player moves it
 constexpr uint32_t kPartySlots = 4u;      // ids 0..3
 constexpr uint32_t kGuest = 206u;         // a story guest walking along
@@ -49,25 +57,42 @@ constexpr uint32_t kGuest = 206u;         // a story guest walking along
 // that took long.
 constexpr int32_t kMaxStep = 4000;
 
-bool PlayerWalks() {
-    if (bus_read_u32(kComm) != 0) return false;
+// `actor` walks for a player, not for a script.
+bool PlayerWalks(uint32_t actor) {
+    if (dq9::FieldCutscene()) return false;
     const uint32_t own = bus_read_u8(kOwnId);
     if (own >= kPartySlots) return false;
+    // Another player's: only their machine knows whether they have control.
+    if (bus_read_u32(kComm) != 0 && bus_read_u8(actor + kLeader) != own)
+        return true;
     const uint32_t hero = bus_read_u32(kActors + 4u * own);
-    return hero != 0 && bus_read_u8(hero + kControl) != 0 &&
-           !dq9::FieldCutscene();
+    return hero != 0 && bus_read_u8(hero + kControl) != 0;
 }
 
 }  // namespace
 
+int dq9::WalkSpeedSetting() { return nds_title_setting_value(kWalkSpeedId); }
+
+int dq9::WalkSpeedInUse() {
+    // The host's last word, kept while its messages do not get through.
+    static int host = 100;
+    if (!VisitingAnotherWorld()) {
+        host = 100;
+        return WalkSpeedSetting();
+    }
+    const int value = HostWalkSpeed();
+    if (value >= 0) host = value;
+    return host;
+}
+
 // Before `mov r4, r0` at 0x02033630 (r0 = the frame's distance, r8 = actor).
 NDS_TITLE_HOOK void Dq9WalkSpeed(uint32_t* distance, uint32_t* actor) {
-    const int percent = nds_title_setting_value(kWalkSpeedId);
-    if (percent == 100) return;
     const uint32_t id = bus_read_u16(*actor + kActorId);
     if (id >= kPartySlots && id != kGuest) return;
+    const int percent = dq9::WalkSpeedInUse();
+    if (percent == 100) return;
     const int32_t step = static_cast<int32_t>(*distance);
-    if (step <= 0 || !PlayerWalks()) return;
+    if (step <= 0 || !PlayerWalks(*actor)) return;
     const int32_t limit = step > kMaxStep ? step : kMaxStep;
     const int64_t scaled = static_cast<int64_t>(step) * percent / 100;
     *distance = static_cast<uint32_t>(scaled > limit ? limit : scaled);

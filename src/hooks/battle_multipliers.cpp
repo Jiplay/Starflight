@@ -13,7 +13,9 @@
 // (shared_story.cpp), missing from older builds, then with it on and a treasure
 // map in use, the map's record (dq9::kMapRecord bytes), and last, with or
 // without the map, a u8, the battle speed setting (battle_speed.cpp), missing
-// from older builds too. A guest without one (none received,
+// from older builds too, then a u8, the walk speed in tenths
+// (walk_speed.cpp), only when it is not 1x: builds without it read the battle
+// speed only from a message that ends there. A guest without one (none received,
 // an older build, another version) plays at 1x, never at its own values.
 // In multiplayer the values are taken once per battle, at the battle's
 // init (ov000 0x0215CE80), so a message arriving mid-battle cannot make two
@@ -49,6 +51,7 @@
 #include "shared_story.h"
 #include "title_hooks.h"
 #include "title_settings.h"
+#include "walk_speed.h"
 #include "wifi_net.h"
 
 namespace {
@@ -129,6 +132,13 @@ constexpr size_t kSharedStoryAt = kMessageBytes;  // u8, 0 or 1; optional
 
 constexpr size_t kMapAt = kSharedStoryAt + 1;  // optional
 
+// Where the battle speed is, after the map if there is one: only the map is
+// long enough to be told by the size.
+size_t BattleSpeedAt(const std::vector<uint8_t>& m) {
+    return m.size() >= kMapAt + dq9::kMapRecord ? kMapAt + dq9::kMapRecord
+                                                : kMapAt;
+}
+
 int Row(int id) {
     for (int row = 0; row < kRows; ++row)
         if (*kIds[row] == id) return row;
@@ -192,6 +202,9 @@ size_t HostMessage(uint8_t* out, size_t capacity) {
         size += dq9::kMapRecord;
     if (size < capacity)
         out[size++] = static_cast<uint8_t>(dq9::BattleSpeedSetting());
+    const int walk = dq9::WalkSpeedSetting();
+    if (walk != 100 && size < capacity)
+        out[size++] = static_cast<uint8_t>(walk / 10);
     return size;
 }
 
@@ -232,14 +245,21 @@ bool dq9::HostMap(uint8_t* out) {
 int dq9::HostBattleSpeed() {
     std::vector<uint8_t> m;
     if (!ReadHostMessage(&m)) return -1;
-    // The size tells whether a map comes before it.
-    if (m.size() == kMapAt + 1 || m.size() == kMapAt + kMapRecord + 1)
-        return m.back();
-    return 0;
+    const size_t at = BattleSpeedAt(m);
+    return m.size() > at ? m[at] : 0;
+}
+
+int dq9::HostWalkSpeed() {
+    std::vector<uint8_t> m;
+    if (!ReadHostMessage(&m)) return -1;
+    const size_t at = BattleSpeedAt(m) + 1;
+    const int percent = m.size() > at ? m[at] * 10 : 100;
+    return percent >= 100 && percent <= 300 ? percent : 100;
 }
 
 int dq9::HostValue(const std::string& key) {
     if (key == "title.battle_speed") return static_cast<int>(BattleSpeedInUse());
+    if (key == "title.walk_speed") return WalkSpeedInUse();
     if (key == "title.shared_story") return HostSharedStory() == 1 ? 1 : 0;
     int host[kRows];
     if (!HostValues(host)) return 100;
