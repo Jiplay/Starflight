@@ -729,6 +729,16 @@ registers = ["r2", "r6"]
 on_true = "jump"
 jump_address = 0x02038490 # mvn r0, #0 ; strb r0, [r4, #0x255] ; walk at r6
 
+# Walk speed (the Multipliers > Walk speed setting). Every actor's step on the
+# map is 0x0203349C(actor): speed * the frame's VBlanks, along its angle, added
+# to its position. The hook scales the distance for the player's party.
+# Handler: src/hooks/walk_speed.cpp.
+[[hook]]
+address = 0x02033630      # mov r4, r0 (r0 = distance, r8 = actor)
+mode = "arm"
+name = "Dq9WalkSpeed"
+registers = ["r0", "r8"]
+
 # The top screen's field map can be dragged with the mouse, like an image on
 # a phone. 0x02024528(map) (mode 0 of the top-screen step 0x020235D8) works
 # out the map's centre in map pixels from its own player-following centre
