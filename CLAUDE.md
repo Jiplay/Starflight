@@ -33,10 +33,13 @@ handy for a quick `-fsyntax-only` check.
 - `python3.13 scripts/build.py --package DQ9Extended-local` also makes
   `Starflight.app` (replacing the one there) and
   `pkg/DQ9Extended-local.dmg`.
+- A local build after an upstream merge needs `--version v<ours>`: without it
+  the newest tag in git, upstream's, is stamped on it and the updater compares
+  with that.
 - `build.py` applies `patches/<prefix>*.patch` to the submodules and stops if
   one no longer applies. When upstream ndsrecomp carries a fix, move its
-  patch to `patches/retired/`. `ext/recomp-net` shows as modified because the
-  build applies `recomp-net-poll-retry.patch`: never commit that.
+  patch to `patches/retired/`. `recomp-net-poll-retry.patch` is put in
+  `ext/recomp-net` for the build only and taken out after it.
 
 - The interpreter is on by default (since v0.3.1): code no bank has runs
   interpreted instead of halting with a black screen, and logs `[fallback]`
