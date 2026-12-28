@@ -875,6 +875,17 @@ name = "Dq9BackupRelease"
 on_true = "return"
 on_false = "continue"
 
+# The church's save tune plays to its end (part 2 is in dq9_arm9_ov003.toml):
+# the stop held there is done here, 0x0209C80C returning to the caller of the
+# music object's step. Handler: src/hooks/save_tune.cpp.
+[[hook]]
+address = 0x0209C850      # function entry (r0 = the music object)
+mode = "arm"
+name = "Dq9SaveTuneStep"
+on_true = "jump"
+jump_address = 0x0209C80C # stop the tune (r0 = the music object)
+on_false = "continue"
+
 # The backup read 0x02075920 (r0 = offset, r1 = destination, r2 = size,
 # r3 = 1 asynchronous) and write 0x02075ADC (r0 = offset, r1 = source,
 # r2 = size, r3 = 1): done at once on the save memory, r0 = 1, when no other
