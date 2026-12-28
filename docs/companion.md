@@ -57,6 +57,9 @@ pairing.
   fighter's HP, MP, their maximums and status bits, with the monsters'
   species and letters. The app's Characters page shows the enemies and the
   party's statuses from it.
+* In a grotto (blob `grotto`, removed when you leave it): the 28 bytes the save
+  has for its treasure map. The app's page of that grotto shows you on its
+  floors with them.
 * The console's MAC (blob `mac`, the one the game sends to Nintendo WFC), for
   the DQVC calendar's daily stock.
 * The day, the first time a save is loaded on it (the party on a field map

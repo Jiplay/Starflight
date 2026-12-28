@@ -34,6 +34,10 @@
 //   fighter + 312 (docs/re/battle.md): HP, MP, max HP, max MP at +0..+6, the
 //   status words +20, +24, +34, the tension +36, the letter +37 (1 = A), the
 //   Coup de Grace byte +59 and the stages +88. Layout below (BattleBlob).
+// * Blob "grotto" while the party is in a grotto (areas 40001-41999, its floors
+//   and its boss's), then cleared: the 28-byte record of its treasure map, in
+//   the save's layout (rank at +23, seed at +26), which the grotto's info keeps
+//   at ctx + 25680. The app makes the floors from it and shows the party there.
 // * Relayed document "monsters", once: the monsters a mod adds to the Defeated
 //   Monster List with their data (monster_report.h). The pack is the same for
 //   every player and only knows the original game's; what a game adds, the app
@@ -108,6 +112,7 @@ constexpr uint32_t kMaps = kCtx + 25844u;  // 0x020F98CC
 constexpr uint32_t kMapsAt = 24204u;
 constexpr uint32_t kMapRecords = 99u;
 constexpr uint32_t kMapBytes = 28u;
+constexpr uint32_t kGrottoMap = kCtx + 25680u;  // the grotto the party is in
 
 // {slot offset, RAM address, bytes}: what 0x020A9EC8 copies unchanged.
 struct LiveSection {
@@ -397,6 +402,20 @@ void TickBattle(Clock::time_point now) {
     }
 }
 
+// `map` as two readings agree on it.
+void TickGrotto(uint16_t map) {
+    // As in TickBattle: the last run may have ended in one.
+    static bool shown = true;
+    if (map > 40000u && map < 42000u) {
+        uint8_t record[kMapBytes];
+        for (uint32_t i = 0; i < kMapBytes; ++i)
+            record[i] = bus_read_u8(kGrottoMap + i);
+        shown = rcomp_set_blob("grotto", record, sizeof record) == RCOMP_OK || shown;
+    } else if (shown && rcomp_clear_blob("grotto") == RCOMP_OK) {
+        shown = false;
+    }
+}
+
 // ---- Added monsters --------------------------------------------------------
 
 // All blobs together have 128 KiB: what the save and a battle leave.
@@ -491,6 +510,7 @@ void Tick() {
     last = sample;
     TickPlayed(now, agreed);
     if (!agreed) return;
+    TickGrotto(sample.map);
     const std::string map = std::to_string(sample.map);
     const char* name = MapName(sample.map);
     rcomp_set_location_heading(map.c_str(), sample.x, sample.z, sample.heading,
