@@ -410,3 +410,24 @@ address = 0x021B46B0      # cmp r0, #5 (r0 = the model number / 100)
 mode = "arm"
 name = "Dq9HideHelmetFace"
 registers = ["r0"]
+
+# Whistle on grotto floors that ran out of memory for some species (handler:
+# src/hooks/whistle.cpp). 0x021A23E4 rolls a species of the zone ([sp, #0x18])
+# and fails when it has no field data: roll again while another one has it, as
+# the symbols that appear by themselves do.
+[[hook]]
+address = 0x021A24D0      # movs r4, r0 (r0 = the species, r9 = the area)
+mode = "arm"
+name = "Dq9WhistleRoll"
+registers = ["r0", "r9", "sp"]
+on_true = "jump"
+jump_address = 0x021A24CC # bl 0x02073FEC (r0 = the zone)
+on_false = "continue"
+
+# Whistle's task (0x021C2784) sets field+0x42E8, with which 0x02196430 lets only
+# a whistled monster touch the player, and never clears it when none came.
+[[hook]]
+address = 0x021C29C8      # ldrb r0, [r9, #0x11] (state 2, nothing came; r5 = field)
+mode = "arm"
+name = "Dq9WhistleFailed"
+registers = ["r5"]
