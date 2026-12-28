@@ -24,8 +24,8 @@
 //   saved slot, with its checksum made again. The party's characters are
 //   serialized by the builder (0x020830DC), so they stay as saved, as do the
 //   quests.
-// * Blob "mac": the console's MAC (firmware +0x36), the one the WFC login
-//   sends, for the app's DQVC calendar.
+// * Blob "mac": the MAC the save's DQVC stock is picked by (dqvc_mac.h), for
+//   the app's DQVC calendar. Only in play, when the save's own is known.
 // * Blob "battle", twice a second while a battle runs (dq9::BattleSetUp), then
 //   cleared: every fighter on the field, from the fighter pointers at ctx + 8
 //   (ids 0-3 the party, 192 + n the monsters; 0x0200FE78's flag 0x80 at +0).
@@ -77,6 +77,7 @@
 
 #include "map_names.generated.h"
 #include "monster_report.h"
+#include "dqvc_mac.h"
 #include "save_blocks.h"
 #include "save_image.h"
 
@@ -303,8 +304,8 @@ void TickLive(const Clock::time_point now, bool in_game) {
     static std::vector<uint8_t> last;
     if (now < next) return;
     next = now + kLivePeriod;
-    if (const uint8_t* fw = nds_firmware_bytes())
-        rcomp_set_blob("mac", fw + 0x36, 6);
+    uint8_t mac[6];
+    if (in_game && dq9::DqvcMac(mac)) rcomp_set_blob("mac", mac, sizeof mac);
     std::vector<uint8_t> blob;
     if (!in_game || !LiveBlob(&blob)) {
         last.clear();
