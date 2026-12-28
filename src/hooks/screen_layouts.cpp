@@ -615,10 +615,26 @@ BattleHud ReadBattleHud() {
             if (rects[i].x1 >= right - 8) take(i);
         // A window opened over them from the left (not enough MP...) goes
         // with them, whole; the commands window, which they cover only up
-        // to 8 pixels, stays with its panel.
+        // to 8 pixels, stays with its panel. So does any window within the
+        // chooser's rows whose rest is over one of them (the wider commands
+        // window, 72 to 208): the panel and that one stand side by side and
+        // show it whole, and cutting the panel at its left would lose the
+        // panel's frame and green above and below it.
         const int listed = hud.subs;
+        const auto with_panel = [&](const Rect& r) {
+            bool chooser = false;
+            for (int p = 0; p < hud.panels && !chooser; ++p)
+                chooser = hud.panel_tall[p] && r.y0 >= hud.panel_y[p] &&
+                          r.y1 <= hud.panel_y[p] + hud.panel_h[p];
+            if (!chooser) return false;
+            for (int s = 0; s < listed; ++s) {
+                const int* o = hud.sub_rect[s];
+                if (r.y0 >= o[1] && r.y1 <= o[3] && r.x1 <= o[2]) return true;
+            }
+            return false;
+        };
         for (int i = 0; i < opened; ++i) {
-            if (taken[i]) continue;
+            if (taken[i] || with_panel(rects[i])) continue;
             const Rect& r = rects[i];
             for (int s = 0; s < listed; ++s) {
                 const int* o = hud.sub_rect[s];
