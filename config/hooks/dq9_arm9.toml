@@ -1525,3 +1525,22 @@ name = "Dq9LinkIcon"
 registers = ["r0", "r4", "r5"]
 action = "jump"
 jump_address = 0x02094700 # add sp, sp, #0x20 ; pop
+
+# Hide helmets (handler: src/hooks/hide_helmets.cpp; the rest in
+# dq9_arm9_ov017.toml and dq9_arm9_ov023.toml). 0x02072EA4(name, slot, part,
+# item, items' data) makes the name of a character part's model file, or
+# returns 0 when nothing is to be drawn for it (the hair under a mask). With
+# the setting on, that is what it does for the head gear (part 7).
+[[hook]]
+address = 0x02072EA4      # push {r3-r11, lr} (r2 = the part)
+mode = "arm"
+name = "Dq9HideHelmetModel"
+registers = ["r0", "r2"]
+on_true = "return"
+
+# And the hair (part 3) is the whole one, as with no head gear.
+[[hook]]
+address = 0x02072F9C      # cmp r10, #3 (r0 = the head gear's model number or -1)
+mode = "arm"
+name = "Dq9HideHelmetHair"
+registers = ["r0"]

@@ -401,3 +401,12 @@ address = 0x021CE054      # push {r4-r8, lr} (r0 = sender, r1 = the message)
 mode = "arm"
 name = "Dq9ZoomArrived"
 registers = ["r1"]
+
+# Hide helmets (handler: src/hooks/hide_helmets.cpp; the rest in
+# dq9_arm9.toml). At the end of 0x021B3E14 the face is hidden under the head
+# gear whose model number is 5xx (full masks): not when that is not drawn.
+[[hook]]
+address = 0x021B46B0      # cmp r0, #5 (r0 = the model number / 100)
+mode = "arm"
+name = "Dq9HideHelmetFace"
+registers = ["r0"]

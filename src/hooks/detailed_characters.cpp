@@ -25,6 +25,7 @@
 #include "detailed_parts.h"
 #include "dq9_scene.h"
 #include "gpu3d.h"
+#include "hide_helmets.h"
 #include "io.h"
 #include "title_hooks.h"
 
@@ -152,6 +153,7 @@ Look ReadLook(uint32_t record) {
     Look look;
     for (size_t i = 0; i < look.items.size(); ++i)
         look.items[i] = S16(record + kLooks + 2 * uint32_t(i));
+    if (helmets::Hidden()) look.items[6] = -1;  // its hair is the whole one
     const uint32_t bits = bus_read_u8(record + kLooks + 0x14);
     look.female = int(bits & 1u);
     look.skin = int(bits >> 1 & 7u);

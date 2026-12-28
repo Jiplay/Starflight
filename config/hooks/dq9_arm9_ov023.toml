@@ -329,3 +329,12 @@ registers = ["r0", "r8"]
 on_true = "jump"
 jump_address = 0x021F0354 # add sp, sp, #0xC (r0 = the state)
 on_false = "continue"
+
+# Hide helmets on the equipment screen (handler: src/hooks/hide_helmets.cpp).
+# 0x021E5FDC(slot, list, worn) lists the items whose models it draws: no head
+# gear with the setting on, which also gives the whole hair.
+[[hook]]
+address = 0x021E6018      # strh r0, [r1, #0xE] (r0 = the head gear)
+mode = "arm"
+name = "Dq9HideHelmetScreen"
+registers = ["r0"]

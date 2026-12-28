@@ -215,6 +215,7 @@ inline constexpr Placement kLayout[] = {
     {"title.whole_grottoes", "Quality of life"},
     {"title.detailed_models", "Quality of life"},
     {"title.special_costumes", "Quality of life"},
+    {"title.hide_helmets", "Quality of life"},
     {"title.recent_commands", "Quality of life"},
     {"title.unlock_camera_rotation", "Quality of life"},
     {"title.autosave", "Quality of life"},
