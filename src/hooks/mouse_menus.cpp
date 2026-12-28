@@ -606,11 +606,25 @@ NDS_TITLE_HOOK bool Dq9MouseMenuEquipPicked(uint32_t* s) {
 // Before `bl 0x0215690C` at 0x021563E0: the hover skips the model hit-test.
 NDS_TITLE_HOOK bool Dq9MouseMenuEquipSkipModel() { return g_equip_hover; }
 
+namespace {
+// Put list widget w's cursor on entry n, as 0x0205BB14 does: w+20 page =
+// n / (w+8 * w+12), then the rest split by the column count **(w+36) into
+// **(w+40) row and **(w+44) column. Nothing for an entry it does not have.
+void SetListCursor(uint32_t w, int n) {
+    if (n < 0 || n >= static_cast<int>(bus_read_u32(w))) return;
+    const uint32_t per = bus_read_u32(w + 8u) * bus_read_u32(w + 12u);
+    const uint32_t cols = bus_read_u32(bus_read_u32(w + 36u));
+    if (per == 0u || cols == 0u) return;
+    const uint32_t rest = static_cast<uint32_t>(n) % per;
+    bus_write_u32(w + 20u, static_cast<uint32_t>(n) / per);
+    bus_write_u32(bus_read_u32(w + 40u), rest / cols);
+    bus_write_u32(bus_read_u32(w + 44u), rest % cols);
+}
+}  // namespace
+
 // At 0x0215B3C8, after the category list's keypad step: when the mouse has
 // moved onto a row (x > 128, 24 px rows from y 0, as the press loop in
-// 0x0215B2BC), put the list widget's cursor there, as 0x0205BB14 does:
-// w+20 page = n / (w+8 * w+12), then the rest split by the column count
-// **(w+36) into **(w+40) row and **(w+44) column.
+// 0x0215B2BC), put the list widget's cursor there.
 NDS_TITLE_HOOK void Dq9MouseMenuEquipCategory(uint32_t* s) {
     if (!Enabled()) return;
     int x = 0, y = 0;
@@ -619,14 +633,23 @@ NDS_TITLE_HOOK void Dq9MouseMenuEquipCategory(uint32_t* s) {
     const int n = y / 24;
     if (n >= 8 || y == 24 * n) return;  // the press loop wants 24n < y
     const uint32_t w = *s + 0x19F4u;
-    if (n >= static_cast<int>(bus_read_u32(w))) return;
-    const uint32_t per = bus_read_u32(w + 8u) * bus_read_u32(w + 12u);
-    const uint32_t cols = bus_read_u32(bus_read_u32(w + 36u));
-    if (per == 0u || cols == 0u) return;
-    const uint32_t rest = static_cast<uint32_t>(n) % per;
-    bus_write_u32(w + 20u, static_cast<uint32_t>(n) / per);
-    bus_write_u32(bus_read_u32(w + 40u), rest / cols);
-    bus_write_u32(bus_read_u32(w + 44u), rest % cols);
+    SetListCursor(w, n);
+}
+
+// Battle Records: see config/hooks/dq9_arm9_ov008.toml. At 0x02186A40, in the
+// menu's input step (r7 the scene): when the mouse has moved onto a row, put
+// the cursor there. The rows are those of the press hit-test 0x02186B18: six
+// on screen, 16 px each from y 8, x 16 to 152, the first one being entry
+// s+0xB29. A click already chooses the row under it.
+NDS_TITLE_HOOK void Dq9MouseMenuRecordsHover(uint32_t* scene) {
+    if (!Enabled()) return;
+    const uint32_t w = *scene + 0x750u;
+    int x = 0, y = 0;
+    if (!HoverMoved(w, &x, &y)) return;
+    if (x <= 16 || x >= 152 || y <= 8) return;
+    const int row = (y - 8) / 16;
+    if (row >= 6 || y == 8 + 16 * row) return;  // the hit-test skips the edge
+    SetListCursor(w, row + bus_read_u8(*scene + 0xB29u));
 }
 
 // The top screen (see config/hooks/dq9_arm9_ov017.toml).
