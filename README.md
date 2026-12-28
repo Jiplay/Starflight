@@ -29,7 +29,8 @@ Feel free to visit DQ9Recompiled's [official Discord server](https://discord.gg/
 * **Any resolution**: 3D renders at any resolution, including ultrawide.
 * **2nd screen position**: pieces of the secondary screen are drawn on top of
   the primary one during exploration and battles.
-* **Mouse-friendly menus**: hover to highlight, one click to choose.
+* **Mouse-friendly menus**: hover to highlight, one click to choose, wheel to
+  turn pages.
 * **60 FPS mode**: Off, Fast or Accurate.
 * **Analog movement**: the left stick walks at any angle.
 * **Skip text**: press B, the right mouse button or double tap to print instantly.

@@ -115,3 +115,25 @@ address = 0x0215B3C8      # add r0, r8, #0x1F4 (after bl 0x0205BF68; r8 = s)
 mode = "arm"
 name = "Dq9MouseMenuEquipCategory"
 registers = ["r8"]
+
+# The mouse wheel turns the item grid's page (src/hooks/wheel_pages.cpp) while
+# an item is being moved with the keypad (0x0215C058, r4 = s): the jumps go to
+# the calls left and right make at the grid's edges, 0x021585FC(s, -1 / 1).
+# Otherwise Dq9MouseMenuEquipStep does it.
+[[hook]]
+address = 0x0215C1D4      # add r0, r4, #0x3D00 (after bl 0x0205BF68)
+mode = "arm"
+name = "Dq9WheelEquipDragBack"
+registers = ["r4"]
+on_true = "jump"
+jump_address = 0x0215C208 # mov r0, r4; mvn r1, #0; bl 0x021585FC
+on_false = "continue"
+
+[[hook]]
+address = 0x0215C1D8      # ldrsb r0, [r0, #0xBB]
+mode = "arm"
+name = "Dq9WheelEquipDragNext"
+registers = ["r4"]
+on_true = "jump"
+jump_address = 0x0215C238 # mov r0, r4; mov r1, #1; bl 0x021585FC
+on_false = "continue"

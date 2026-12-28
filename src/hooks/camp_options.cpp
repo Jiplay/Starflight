@@ -24,6 +24,7 @@
 #include <string>
 
 #include "options_model.h"
+#include "wheel_pages.h"
 #if NDS_COMPANION
 #include "companion.h"
 #endif
@@ -416,7 +417,9 @@ NDS_TITLE_HOOK bool Dq9CampOptionsFrame(uint32_t* r8) {
     const int cursor = S16(bus_read_u16(*r8 + kCampMiscCursor));
     // A turn of the part opens the list again (Dq9CampOptionsExit).
     if (g_camp.parts > 1) {
+        wheel_pages::MenuUp();
         int turn = (pressed & kKeyL) ? -1 : (pressed & kKeyR) ? 1 : PenTurn(*r8);
+        if (turn == 0) turn = wheel_pages::Take();
         if (turn == 0 && direction != 0 &&
             (cursor < 0 || static_cast<size_t>(cursor) >= g_camp.rows.size() ||
              !Steps(g_camp.rows[static_cast<size_t>(cursor)])))

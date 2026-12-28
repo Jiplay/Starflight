@@ -1544,3 +1544,24 @@ address = 0x02072F9C      # cmp r10, #3 (r0 = the head gear's model number or -1
 mode = "arm"
 name = "Dq9HideHelmetHair"
 registers = ["r0"]
+
+# The mouse wheel turns the pages of the paged menus (handlers:
+# src/hooks/wheel_pages.cpp and Dq9WheelList in mouse_menus.cpp). The keypad
+# steps of the list widget (r0 = the widget) and of the layout menus (r1 = the
+# cursor's address, r2 = the entry, [sp+4] = the menu has pages) run every
+# frame the menu takes input; on a turn the hook answers in their place.
+[[hook]]
+address = 0x0205BF68      # function entry
+mode = "arm"
+name = "Dq9WheelList"
+registers = ["r0"]
+on_true = "return"
+on_false = "continue"
+
+[[hook]]
+address = 0x0208010C      # function entry
+mode = "arm"
+name = "Dq9WheelLayout"
+registers = ["r0", "r1", "r2", "sp"]
+on_true = "return"
+on_false = "continue"
