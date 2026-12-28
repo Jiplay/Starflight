@@ -877,10 +877,10 @@ on_false = "continue"
 
 # The backup read 0x02075920 (r0 = offset, r1 = destination, r2 = size,
 # r3 = 1 asynchronous) and write 0x02075ADC (r0 = offset, r1 = source,
-# r2 = size, r3 = 1): during a step of the close prompt's or the autosave's
-# quick save, done at once on the save memory, r0 = 1. The step's next poll
-# finds no job running, and the save takes a few frames instead of seconds
-# of emulated card transfers. Handlers: src/hooks/close_guard.cpp.
+# r2 = size, r3 = 1): done at once on the save memory, r0 = 1, when no other
+# job holds the card. The caller's next poll finds no job running, so a save,
+# or the copy to the second bank a resume makes, takes a few frames instead
+# of seconds of emulated card transfers. Handlers: src/hooks/close_guard.cpp.
 [[hook]]
 address = 0x02075920      # function entry
 mode = "arm"

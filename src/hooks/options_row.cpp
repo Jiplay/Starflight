@@ -69,6 +69,8 @@
 #include "title_save.h"
 #include "title_update.h"
 
+void Dq9TextAtOnce(bool on);  // text_instant.cpp
+
 namespace {
 
 constexpr uint32_t kCpsrZ = 1u << 30;
@@ -292,6 +294,8 @@ constexpr uint32_t kFnPromptRows = 0x0216E638u;   // handler 48
 // The prompt's message (opening.stb command 64, ov11 0x021873C4, which ends
 // at the return below), and where 0x021B2164 reads the scene.
 constexpr uint32_t kPromptMessage = 1100u;
+// The notice shown while a resume backs the save up (label 701's script).
+constexpr uint32_t kBackupMessage = 602u;
 constexpr uint32_t kMessageCommandEnd = 0x0218745Cu;
 constexpr uint32_t kCurrentScene = 0x021D83F4u;
 
@@ -1270,6 +1274,7 @@ NDS_TITLE_HOOK bool Dq9PromptMessage(uint32_t* r0, uint32_t* r1, uint32_t* r2,
                                      uint32_t* r3, uint32_t* r6, uint32_t* r12,
                                      uint32_t* sp, uint32_t* lr) {
     const uint32_t message = *r6;
+    Dq9TextAtOnce(message == kBackupMessage);
     return EntryCalls(
         g_prompt_message, kMessageCommandEnd, r0, r1, r2, r3, r12, sp, lr,
         [message] {
