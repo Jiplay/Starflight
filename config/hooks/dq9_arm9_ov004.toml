@@ -123,8 +123,9 @@ registers = ["r1", "r5", "r7", "sp"]
 # them, running handler 10 (the options pages, which go back to label 201).
 #
 # At the handler's entry the hook first calls 0x0216AFB0 for the Options
-# row's cell (1202, group 2, layer 1000) through the `bx r12` veneer, with
-# lr = 0x0216E638, then lets the handler run.
+# row's cell (1202, group 2, layer 1000) and, when a newer release is out,
+# the update row's (1203) through the `bx r12` veneer, with lr = 0x0216E638,
+# then lets the handler run.
 [[hook]]
 address = 0x0216E638      # push (handler 48, r0 = scene)
 mode = "arm"
@@ -135,7 +136,8 @@ jump_address = 0x0216FA40 # bx r12
 
 # 0x0216B7BC opening panel 1000 for the prompt (0x021F7EB8(panel, scene,
 # vram, 12, [sp] 11, [sp+4] 20, [sp+8] 4, ...)), after handler 48 laid its
-# rows out: three rows, the grid's order, a panel two tiles taller upwards.
+# rows out: three or four rows, the grid's order, a panel two tiles taller
+# upwards per added row.
 [[hook]]
 address = 0x0216BA50      # bl 0x021F7EB8 (panel 1000, menu +2 == 1)
 mode = "arm"
