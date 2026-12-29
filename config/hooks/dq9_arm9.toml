@@ -731,13 +731,27 @@ jump_address = 0x02038490 # mvn r0, #0 ; strb r0, [r4, #0x255] ; walk at r6
 
 # Run speed (the Multipliers > Run speed setting). Every actor's step on the
 # map is 0x0203349C(actor): speed * the frame's VBlanks, along its angle, added
-# to its position. The hook scales the distance for the player's party.
+# to its position. The hook scales the distance for the player's party, and for
+# the Starflight Express while R is held.
 # Handler: src/hooks/run_speed.cpp.
 [[hook]]
 address = 0x02033630      # mov r4, r0 (r0 = distance, r8 = actor)
 mode = "arm"
 name = "Dq9RunSpeed"
 registers = ["r0", "r8"]
+
+# The Starflight Express's smoke lasts as long as R is held, not 90 VBlanks a
+# press, and so does its whistle. 0x020DA32C steps them: bit 4 of smoke+13 =
+# blowing, +15 = steps so far. When it ends the hook jumps to the function that
+# fades the sound out, with lr = 0x020DA750, the end of the step.
+# Handler: src/hooks/run_speed.cpp.
+[[hook]]
+address = 0x020DA660      # ldrb r0, [r7, #0xd] (r7 = smoke, r4 = effects, r5 = train)
+mode = "arm"
+name = "Dq9TrainSmoke"
+registers = ["r7", "r4", "r5", "r0", "r1", "r2", "lr"]
+on_true = "jump"
+jump_address = 0x0203ACD8 # push {r4-r6, lr} (sound, handle or 0, fade frames)
 
 # The top screen's field map can be dragged with the mouse, like an image on
 # a phone. 0x02024528(map) (mode 0 of the top-screen step 0x020235D8) works
