@@ -157,7 +157,11 @@ inline bool TakeApart(const Bytes& d, uint32_t page, Model* m) {
         const size_t q = mats + U32(&d[a]);
         if (q + 44 > d.size() || q + U16(&d[q + 2]) > d.size() || U16(&d[q + 2]) < 44) return false;
         Bytes one(d.begin() + q, d.begin() + q + U16(&d[q + 2]));
-        for (size_t k : {12, 16}) Set32(&one, k, U32(&one[k]) | nsbmd::PageAttrBits(page));
+        // Marked, as these models are not made to be see-through (Vanish): both
+        // sides of nearly everything are drawn, and the DS keeps the first
+        // surface drawn with a polygon ID, be it an inside or a far side.
+        for (size_t k : {12, 16})
+            Set32(&one, k, U32(&one[k]) | nsbmd::PageAttrBits(page) | nsbmd::kNearestAttrBit);
         m->materials.push_back(std::move(one));
     }
     if (!nsbmd::InfoData(d, shps, 4, &at)) return false;
