@@ -12,11 +12,11 @@ namespace dq9 {
 bool VisitingAnotherWorld();
 
 // The rows the host sets while visiting: "title.mult_...", the shared story
-// (shared_story.cpp), the battle speed (battle_speed.cpp) and the walk speed
-// (walk_speed.cpp).
+// (shared_story.cpp), the battle speed (battle_speed.cpp) and the run speed
+// (run_speed.cpp).
 inline bool IsHostSetting(const std::string& key) {
     return key.rfind("title.mult_", 0) == 0 || key == "title.shared_story" ||
-           key == "title.battle_speed" || key == "title.walk_speed";
+           key == "title.battle_speed" || key == "title.run_speed";
 }
 
 // The host's value of such a row (hundredths for a multiplier), for a guest.
@@ -26,8 +26,8 @@ int HostValue(const std::string& key);
 // build, -1 with no message from it.
 int HostBattleSpeed();
 
-// The host's walk speed in hundredths, for a guest: 100 when it sent none, -1
+// The host's run speed in hundredths, for a guest: 100 when it sent none, -1
 // with no message from it.
-int HostWalkSpeed();
+int HostRunSpeed();
 
 }  // namespace dq9

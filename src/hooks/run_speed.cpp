@@ -1,4 +1,4 @@
-// Walk speed (Options > Multipliers, [title] walk_speed in settings.toml, 1x
+// Run speed (Options > Multipliers, [title] run_speed in settings.toml, 1x
 // by default): how far the player and the party that follows them go in a
 // frame on the map. Values are hundredths (100 = 1x).
 //
@@ -28,7 +28,7 @@
 #include "dq9_scene.h"
 #include "title_hooks.h"
 #include "title_settings.h"
-#include "walk_speed.h"
+#include "run_speed.h"
 
 namespace {
 
@@ -37,12 +37,12 @@ constexpr int kValues[] = {100, 150, 200, 250, 300};
 constexpr size_t kChoiceCount = sizeof(kChoices) / sizeof(kChoices[0]);
 static_assert(kChoiceCount == sizeof(kValues) / sizeof(kValues[0]), "choices");
 
-constexpr NdsTitleSetting kWalkSpeed = {
-    "walk_speed", "Walk speed",
-    "How fast the party walks.",
+constexpr NdsTitleSetting kRunSpeed = {
+    "run_speed", "Run speed",
+    "How fast the party runs.",
     100, 300, 1, kChoices, kChoiceCount, kValues, 100};
 
-const int kWalkSpeedId = nds_title_setting_register(&kWalkSpeed);
+const int kRunSpeedId = nds_title_setting_register(&kRunSpeed);
 
 constexpr uint32_t kComm = 0x020FEFECu;   // nonzero while multiplayer is on
 constexpr uint32_t kGame = 0x020F33D8u;
@@ -71,25 +71,25 @@ bool PlayerWalks(uint32_t actor) {
 
 }  // namespace
 
-int dq9::WalkSpeedSetting() { return nds_title_setting_value(kWalkSpeedId); }
+int dq9::RunSpeedSetting() { return nds_title_setting_value(kRunSpeedId); }
 
-int dq9::WalkSpeedInUse() {
+int dq9::RunSpeedInUse() {
     // The host's last word, kept while its messages do not get through.
     static int host = 100;
     if (!VisitingAnotherWorld()) {
         host = 100;
-        return WalkSpeedSetting();
+        return RunSpeedSetting();
     }
-    const int value = HostWalkSpeed();
+    const int value = HostRunSpeed();
     if (value >= 0) host = value;
     return host;
 }
 
 // Before `mov r4, r0` at 0x02033630 (r0 = the frame's distance, r8 = actor).
-NDS_TITLE_HOOK void Dq9WalkSpeed(uint32_t* distance, uint32_t* actor) {
+NDS_TITLE_HOOK void Dq9RunSpeed(uint32_t* distance, uint32_t* actor) {
     const uint32_t id = bus_read_u16(*actor + kActorId);
     if (id >= kPartySlots && id != kGuest) return;
-    const int percent = dq9::WalkSpeedInUse();
+    const int percent = dq9::RunSpeedInUse();
     if (percent == 100) return;
     const int32_t step = static_cast<int32_t>(*distance);
     if (step <= 0 || !PlayerWalks(*actor)) return;

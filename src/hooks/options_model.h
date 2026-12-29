@@ -154,7 +154,7 @@ inline bool Locked(const NdsTitleMenuRow& row) {
 //   Quality of life  intros, text speed, battle speed, quest limit, Zoom, last used
 //             spells, abilities and items first, camera rotation, autosave,
 //             shared story
-//   Multipliers  battle damage, EXP, gold and drops, walk speed
+//   Multipliers  battle damage, EXP, gold and drops, run speed
 // Only the category changes: the keys, and so settings.toml, stay as they
 // are. A row not named here (System, or one added later) comes after these
 // in the runtime menu's order, in the page PageSection picks; Hidden() runs
@@ -225,7 +225,7 @@ inline constexpr Placement kLayout[] = {
     {"title.mult_exp", "Multipliers"},
     {"title.mult_gold", "Multipliers"},
     {"title.mult_drops", "Multipliers"},
-    {"title.walk_speed", "Multipliers"},
+    {"title.run_speed", "Multipliers"},
 };
 
 // The page for a row kLayout does not name.

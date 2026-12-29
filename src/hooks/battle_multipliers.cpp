@@ -13,8 +13,8 @@
 // (shared_story.cpp), missing from older builds, then with it on and a treasure
 // map in use, the map's record (dq9::kMapRecord bytes), and last, with or
 // without the map, a u8, the battle speed setting (battle_speed.cpp), missing
-// from older builds too, then a u8, the walk speed in tenths
-// (walk_speed.cpp), only when it is not 1x: builds without it read the battle
+// from older builds too, then a u8, the run speed in tenths
+// (run_speed.cpp), only when it is not 1x: builds without it read the battle
 // speed only from a message that ends there. A guest without one (none received,
 // an older build, another version) plays at 1x, never at its own values.
 // In multiplayer the values are taken once per battle, at the battle's
@@ -51,7 +51,7 @@
 #include "shared_story.h"
 #include "title_hooks.h"
 #include "title_settings.h"
-#include "walk_speed.h"
+#include "run_speed.h"
 #include "wifi_net.h"
 
 namespace {
@@ -202,9 +202,9 @@ size_t HostMessage(uint8_t* out, size_t capacity) {
         size += dq9::kMapRecord;
     if (size < capacity)
         out[size++] = static_cast<uint8_t>(dq9::BattleSpeedSetting());
-    const int walk = dq9::WalkSpeedSetting();
-    if (walk != 100 && size < capacity)
-        out[size++] = static_cast<uint8_t>(walk / 10);
+    const int run = dq9::RunSpeedSetting();
+    if (run != 100 && size < capacity)
+        out[size++] = static_cast<uint8_t>(run / 10);
     return size;
 }
 
@@ -249,7 +249,7 @@ int dq9::HostBattleSpeed() {
     return m.size() > at ? m[at] : 0;
 }
 
-int dq9::HostWalkSpeed() {
+int dq9::HostRunSpeed() {
     std::vector<uint8_t> m;
     if (!ReadHostMessage(&m)) return -1;
     const size_t at = BattleSpeedAt(m) + 1;
@@ -259,7 +259,7 @@ int dq9::HostWalkSpeed() {
 
 int dq9::HostValue(const std::string& key) {
     if (key == "title.battle_speed") return static_cast<int>(BattleSpeedInUse());
-    if (key == "title.walk_speed") return WalkSpeedInUse();
+    if (key == "title.run_speed") return RunSpeedInUse();
     if (key == "title.shared_story") return HostSharedStory() == 1 ? 1 : 0;
     int host[kRows];
     if (!HostValues(host)) return 100;
