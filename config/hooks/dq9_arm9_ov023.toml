@@ -61,6 +61,18 @@ mode = "arm"
 name = "Dq9MouseMenuListGreen"
 registers = ["cpsr"]
 
+# Click on the top screen to go on from the "awarded the accolade" popup. Every
+# popup (skill points, end of a battle, Battle Records, Alltrades Abbey) is the
+# object of 0x021EB080, whose step 0x021EC480 asks 0x021ED014 whether to skip
+# the opening or go on: a key of 0xF03 pressed (0x02012454), or a press edge of
+# the pen (touch manager +0x55). Handler: Dq9AccoladeTopClick in
+# src/hooks/mouse_menus.cpp.
+[[hook]]
+address = 0x021ED024      # cmp r0, #0 (r0 = a key was pressed)
+mode = "arm"
+name = "Dq9AccoladeTopClick"
+registers = ["r0"]
+
 # Unlimited quests (see dq9_arm9.toml): the end of a battle walks the
 # slots from mgr+4 for battle-tracked quests (bit 16), by index across
 # frames (a1+0x558C).

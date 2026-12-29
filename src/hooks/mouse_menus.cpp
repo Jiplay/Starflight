@@ -1120,6 +1120,8 @@ using MsgClock = std::chrono::steady_clock;
 unsigned g_msg_click_seen = 0;   // last click count noted
 unsigned g_msg_click_used = 0;   // last click count that advanced a box
 MsgClock::time_point g_msg_click_at;
+// A new click this frame that no message box took (Dq9AccoladeTopClick).
+bool g_top_click_free = false;
 
 void NoteTopClick() {
     int x = 0, y = 0;
@@ -1189,6 +1191,7 @@ void Dq9CloseGuard(bool box_up);
 // this one frame (the next frame's update drops it again).
 NDS_TITLE_HOOK void Dq9MessageTopClick(uint32_t* held) {
     Dq9PowerOffScreenInput(*held);
+    g_top_click_free = false;
     NoteTopClick();
     const uint32_t owner = bus_read_u32(kMessageOwner);
     const uint32_t messages = owner != 0 ? bus_read_u32(owner + 28u) : 0u;
@@ -1241,4 +1244,15 @@ NDS_TITLE_HOOK void Dq9MessageTopClick(uint32_t* held) {
     if (MsgClock::now() - g_msg_click_at >= std::chrono::milliseconds(250))
         return;
     if (box_up) *held |= 1u;  // A
+    else g_top_click_free = true;
+}
+
+// At `cmp r0, #0`, 0x021ED024 (ov23): r0 = a key that goes on was pressed.
+// The accolade popup writes its text in its own windows, with no message box
+// up, so the click above does not reach it: a click on the top screen counts
+// as a key here.
+NDS_TITLE_HOOK void Dq9AccoladeTopClick(uint32_t* r0) {
+    if (!g_top_click_free) return;
+    g_top_click_free = false;
+    *r0 = 1u;
 }
