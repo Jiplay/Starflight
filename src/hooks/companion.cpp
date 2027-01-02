@@ -20,11 +20,12 @@
 //
 // * Between saves, the save blob is kept up to date from RAM, once a second:
 //   the sections the save builder (0x020A9EC8) copies as they are (kLive),
-//   over the last saved slot, with its checksum made again. The party's
-//   characters are serialized by the builder (0x020830DC), so they stay as
-//   saved, as do the quests and the treasure maps.
-// * Blob "mac": the console's MAC (firmware +0x36), the one the WFC login
-//   sends, for the app's DQVC calendar.
+//   including the treasure maps (with the builder's flag mask), over the last
+//   saved slot, with its checksum made again. The party's characters are
+//   serialized by the builder (0x020830DC), so they stay as saved, as do the
+//   quests.
+// * Blob "mac": the MAC the save's DQVC stock is picked by (dqvc_mac.h), for
+//   the app's DQVC calendar. Only in play, when the save's own is known.
 // * Blob "battle", twice a second while a battle runs (dq9::BattleSetUp), then
 //   cleared: every fighter on the field, from the fighter pointers at ctx + 8
 //   (ids 0-3 the party, 192 + n the monsters; 0x0200FE78's flag 0x80 at +0).
@@ -33,6 +34,10 @@
 //   fighter + 312 (docs/re/battle.md): HP, MP, max HP, max MP at +0..+6, the
 //   status words +20, +24, +34, the tension +36, the letter +37 (1 = A), the
 //   Coup de Grace byte +59 and the stages +88. Layout below (BattleBlob).
+// * Blob "grotto" while the party is in a grotto (areas 40001-41999, its floors
+//   and its boss's), then cleared: the 28-byte record of its treasure map, in
+//   the save's layout (rank at +23, seed at +26), which the grotto's info keeps
+//   at ctx + 25680. The app makes the floors from it and shows the party there.
 // * Relayed document "monsters", once: the monsters a mod adds to the Defeated
 //   Monster List with their data (monster_report.h). The pack is the same for
 //   every player and only knows the original game's; what a game adds, the app
@@ -76,6 +81,7 @@
 
 #include "map_names.generated.h"
 #include "monster_report.h"
+#include "dqvc_mac.h"
 #include "save_blocks.h"
 #include "save_image.h"
 
@@ -99,6 +105,14 @@ constexpr uint32_t kInventory = kCtx + 10756u;  // 0x02010838
 constexpr uint32_t kStory = 0x02108844u;         // 0x0205EC44
 constexpr uint32_t kMapManager = 0x020FB3F0u;    // 0x02012FF4
 constexpr uint32_t kFirst = 136u;  // the first section's place in the slot
+// Treasure maps: u16 count and 99 x 28-byte records at ctx + 25844, the same
+// layout at slot + 24204. The builder clears bit 5 of each used record's
+// flags byte (0x020A6070); the rest is a plain copy.
+constexpr uint32_t kMaps = kCtx + 25844u;  // 0x020F98CC
+constexpr uint32_t kMapsAt = 24204u;
+constexpr uint32_t kMapRecords = 99u;
+constexpr uint32_t kMapBytes = 28u;
+constexpr uint32_t kGrottoMap = kCtx + 25680u;  // the grotto the party is in
 
 // {slot offset, RAM address, bytes}: what 0x020A9EC8 copies unchanged.
 struct LiveSection {
@@ -175,9 +189,14 @@ std::vector<uint8_t> Extra(const std::vector<uint8_t>& block) {
     return nds_save_blocks_encode({{kExtraBlock, block}});
 }
 
-bool SlotGood(const uint8_t* slot) {
+// Slot 0 carries the "DRAGON QUEST IX" marker; a quick save (the writer at
+// 0x020AAD2C with its quick flag, which leaves slot 0 as it was) writes only
+// slot 1's body, without that marker. The game's loader checks the header at
+// +16 and the CRC, not the marker (0x020A9508), so accept a slot either way.
+bool SlotGood(const uint8_t* slot, int index) {
     using namespace dq9::save;
-    return std::memcmp(slot, kMarker, kMarkerSize) == 0 &&
+    return (index != 0 ||
+            std::memcmp(slot, kMarker, kMarkerSize) == 0) &&
            Crc32(slot + 20, 16) == ReadU32(slot + 16) &&
            Crc32(slot + 136, 28508) == ReadU32(slot + 132);
 }
@@ -200,11 +219,11 @@ void OnSave(const uint8_t* image, size_t size) {
         for (int i = 0; i < 2 && pick < 0; ++i)
             if (std::memcmp(image + i * kSlot, s.image.data() + i * kSlot,
                             kBlobSize) != 0 &&
-                SlotGood(image + i * kSlot))
+                SlotGood(image + i * kSlot, i))
                 pick = i;
     if (pick < 0)
         for (int i = 0; i < 2 && pick < 0; ++i)
-            if (SlotGood(image + i * kSlot)) pick = i;
+            if (SlotGood(image + i * kSlot, i)) pick = i;
     s.image.assign(image, image + size);
     if (pick < 0) return;
     const uint8_t* slot = image + size_t(pick) * kSlot;
@@ -260,6 +279,16 @@ bool LiveBlob(std::vector<uint8_t>* out) {
     for (const LiveSection& l : kLive)
         for (uint32_t i = 0; i < l.size; ++i)
             (*out)[l.at + i] = bus_read_u8(l.from + i);
+    const uint32_t maps = std::min<uint32_t>(bus_read_u16(kMaps), kMapRecords);
+    (*out)[kMapsAt] = static_cast<uint8_t>(maps);
+    (*out)[kMapsAt + 1u] = static_cast<uint8_t>(maps >> 8);
+    for (uint32_t i = 0; i < kMapRecords; ++i) {
+        const uint32_t at = kMapsAt + 2u + i * kMapBytes;
+        const uint32_t from = kMaps + 2u + i * kMapBytes;
+        for (uint32_t j = 0; j < kMapBytes; ++j)
+            (*out)[at + j] = bus_read_u8(from + j);
+        if (i < maps) (*out)[at] &= ~0x20u;
+    }
     const bool guest = bus_read_u32(kComm) && bus_read_u16(kPlayerIndex);
     for (const LiveSection& l : kShip)
         for (uint32_t i = 0; i < l.size; ++i)
@@ -280,8 +309,8 @@ void TickLive(const Clock::time_point now, bool in_game) {
     static std::vector<uint8_t> last;
     if (now < next) return;
     next = now + kLivePeriod;
-    if (const uint8_t* fw = nds_firmware_bytes())
-        rcomp_set_blob("mac", fw + 0x36, 6);
+    uint8_t mac[6];
+    if (in_game && dq9::DqvcMac(mac)) rcomp_set_blob("mac", mac, sizeof mac);
     std::vector<uint8_t> blob;
     if (!in_game || !LiveBlob(&blob)) {
         last.clear();
@@ -369,6 +398,20 @@ void TickBattle(Clock::time_point now) {
         // Equal bytes are no change to the client: a quiet round sends nothing.
         shown = rcomp_set_blob("battle", blob.data(), blob.size()) == RCOMP_OK;
     } else if (shown && rcomp_clear_blob("battle") == RCOMP_OK) {
+        shown = false;
+    }
+}
+
+// `map` as two readings agree on it.
+void TickGrotto(uint16_t map) {
+    // As in TickBattle: the last run may have ended in one.
+    static bool shown = true;
+    if (map > 40000u && map < 42000u) {
+        uint8_t record[kMapBytes];
+        for (uint32_t i = 0; i < kMapBytes; ++i)
+            record[i] = bus_read_u8(kGrottoMap + i);
+        shown = rcomp_set_blob("grotto", record, sizeof record) == RCOMP_OK || shown;
+    } else if (shown && rcomp_clear_blob("grotto") == RCOMP_OK) {
         shown = false;
     }
 }
@@ -467,6 +510,7 @@ void Tick() {
     last = sample;
     TickPlayed(now, agreed);
     if (!agreed) return;
+    TickGrotto(sample.map);
     const std::string map = std::to_string(sample.map);
     const char* name = MapName(sample.map);
     rcomp_set_location_heading(map.c_str(), sample.x, sample.z, sample.heading,

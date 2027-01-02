@@ -27,7 +27,7 @@ sha1 = "2c8051763e650afc23fe3fb49b6dde8d8d732868"
 address = 0x021F9384      # cmp r1, #0 (r1 = press edge)
 mode = "arm"
 name = "Dq9MouseMenuGridPress"
-registers = ["r1"]
+registers = ["r1", "r10"]
 
 [[hook]]
 address = 0x021F9398      # ldr r2, [sp, #0x34] (after bl 0x02012A94)
@@ -60,6 +60,18 @@ address = 0x021DA214      # beq (Z = pen not down; list redraw)
 mode = "arm"
 name = "Dq9MouseMenuListGreen"
 registers = ["cpsr"]
+
+# Click on the top screen to go on from the "awarded the accolade" popup. Every
+# popup (skill points, end of a battle, Battle Records, Alltrades Abbey) is the
+# object of 0x021EB080, whose step 0x021EC480 asks 0x021ED014 whether to skip
+# the opening or go on: a key of 0xF03 pressed (0x02012454), or a press edge of
+# the pen (touch manager +0x55). Handler: Dq9AccoladeTopClick in
+# src/hooks/mouse_menus.cpp.
+[[hook]]
+address = 0x021ED024      # cmp r0, #0 (r0 = a key was pressed)
+mode = "arm"
+name = "Dq9AccoladeTopClick"
+registers = ["r0"]
 
 # Unlimited quests (see dq9_arm9.toml): the end of a battle walks the
 # slots from mgr+4 for battle-tracked quests (bit 16), by index across
@@ -329,3 +341,12 @@ registers = ["r0", "r8"]
 on_true = "jump"
 jump_address = 0x021F0354 # add sp, sp, #0xC (r0 = the state)
 on_false = "continue"
+
+# Hide helmets on the equipment screen (handler: src/hooks/hide_helmets.cpp).
+# 0x021E5FDC(slot, list, worn) lists the items whose models it draws: no head
+# gear with the setting on, which also gives the whole hair.
+[[hook]]
+address = 0x021E6018      # strh r0, [r1, #0xE] (r0 = the head gear)
+mode = "arm"
+name = "Dq9HideHelmetScreen"
+registers = ["r0"]

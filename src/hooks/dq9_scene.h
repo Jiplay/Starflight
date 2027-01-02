@@ -82,6 +82,22 @@ inline bool InBattle() {
     return (bus_read_u16(kPowcnt1) & kEngineAOnTop) != 0;
 }
 
+// The message manager (*(*(0x020421BC) + 28), 0x020421B0) holds plain text
+// with no box, as the battle's messages: its box flag +0x19B1 is clear.
+inline bool PlainMessage(uint32_t manager) {
+    constexpr uint32_t kBoxShown = 0x19B1;
+    return bus_read_u8(manager + kBoxShown) == 0;
+}
+// Such a message is on screen (+0x998).
+inline bool PlainMessageUp() {
+    constexpr uint32_t kOwnerLiteral = 0x020421BC, kManager = 28;
+    constexpr uint32_t kShown = 0x998;
+    const uint32_t owner = bus_read_u32(kOwnerLiteral);
+    const uint32_t manager = owner ? bus_read_u32(owner + kManager) : 0;
+    return manager && bus_read_u32(manager + kShown) != 0 &&
+           PlainMessage(manager);
+}
+
 // The game proper is running: the main loop (0x02000C9C) switches on the
 // mode byte at ctx+4 (ctx = 0x020F33D8, read by 0x0200FBAC). Modes 0, 4, 5
 // and 9 run the game (0x020D6CC4 with overlay 17). Mode 2 is a new game:
@@ -402,5 +418,10 @@ inline bool FullScreenPage() {
 // The UI size's scale about the screen centre, 1 = as on the DS
 // (text_box_size.cpp).
 double UiScale();
+
+// The map drawn over the field's corner, in native DS pixels of the main
+// screen (outside 0..255 x 0..191 on a widened view); false while none is
+// (screen_layouts.cpp).
+bool FieldMapRect(double* x0, double* y0, double* x1, double* y1);
 
 }  // namespace dq9

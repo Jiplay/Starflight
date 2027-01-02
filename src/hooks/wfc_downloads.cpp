@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include "dqvc_mac.h"
 #include "dqvc_schedule.h"
 #include "title_dls.h"
 
@@ -157,7 +158,9 @@ int64_t CycleStart(int year) {
     return d + delta;
 }
 
-constexpr size_t kDailyItems = 12;  // of the sale's items, per day and console
+// Of the sale's items, per day and console: as many as the shop holds. Of more
+// the game keeps six at random, and the companion could not tell which.
+constexpr size_t kDailyItems = 6;
 
 struct DqvcToday {
     std::string name;
@@ -256,7 +259,9 @@ void Downloads(const NdsDlsRequest& request, std::vector<NdsDlsFile>* files) {
     quests.data = QuestFile();
     files->push_back(std::move(quests));
 
-    DqvcToday today = DqvcFile(request.mac);
+    uint8_t mac[6];
+    if (!dq9::DqvcMac(mac)) std::memcpy(mac, request.mac, sizeof mac);
+    DqvcToday today = DqvcFile(mac);
     NdsDlsFile stock;
     stock.name = std::move(today.name);
     stock.attr1 = "auction";

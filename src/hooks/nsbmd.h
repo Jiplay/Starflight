@@ -23,6 +23,10 @@ constexpr uint32_t PageAttrBits(uint32_t page) {
     return ((page & 7u) << 21) | ((page & 0x18u) << 27);
 }
 
+// The runner's mark in a POLYGON_ATTR (melonDS::kNearestAttrBit, which the DS
+// ignores): while see-through, only the nearest of the marked surfaces shows.
+constexpr uint32_t kNearestAttrBit = 1u << 8;
+
 // The NSBMD's section `tag`, or 0.
 inline size_t Section(const Bytes& d, const char* tag) {
     if (d.size() < 0x10 || std::memcmp(d.data(), "BMD0", 4)) return 0;

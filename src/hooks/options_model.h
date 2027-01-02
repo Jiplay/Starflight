@@ -185,7 +185,7 @@ inline bool Locked(const NdsTitleMenuRow& row) {
 //   Quality of life  intros, text speed, battle speed, quest limit, Zoom, last used
 //             spells, abilities and items first, camera rotation, autosave,
 //             shared story
-//   Multipliers  battle damage, EXP, gold and drops
+//   Multipliers  battle damage, EXP, gold and drops, run speed
 //   Versions  last: VersionRows, not settings
 // Only the category changes: the keys, and so settings.toml, stay as they
 // are. A row not named here (System, or one added later) comes after these
@@ -247,6 +247,7 @@ inline constexpr Placement kLayout[] = {
     {"title.whole_grottoes", "Quality of life"},
     {"title.detailed_models", "Quality of life"},
     {"title.special_costumes", "Quality of life"},
+    {"title.hide_helmets", "Quality of life"},
     {"title.recent_commands", "Quality of life"},
     {"title.unlock_camera_rotation", "Quality of life"},
     {"title.autosave", "Quality of life"},
@@ -256,6 +257,7 @@ inline constexpr Placement kLayout[] = {
     {"title.mult_exp", "Multipliers"},
     {"title.mult_gold", "Multipliers"},
     {"title.mult_drops", "Multipliers"},
+    {"title.run_speed", "Multipliers"},
 };
 
 // The page for a row kLayout does not name.

@@ -729,6 +729,30 @@ registers = ["r2", "r6"]
 on_true = "jump"
 jump_address = 0x02038490 # mvn r0, #0 ; strb r0, [r4, #0x255] ; walk at r6
 
+# Run speed (the Multipliers > Run speed setting). Every actor's step on the
+# map is 0x0203349C(actor): speed * the frame's VBlanks, along its angle, added
+# to its position. The hook scales the distance for the player's party, and for
+# the Starflight Express while R is held.
+# Handler: src/hooks/run_speed.cpp.
+[[hook]]
+address = 0x02033630      # mov r4, r0 (r0 = distance, r8 = actor)
+mode = "arm"
+name = "Dq9RunSpeed"
+registers = ["r0", "r8"]
+
+# The Starflight Express's smoke lasts as long as R is held, not 90 VBlanks a
+# press, and so does its whistle. 0x020DA32C steps them: bit 4 of smoke+13 =
+# blowing, +15 = steps so far. When it ends the hook jumps to the function that
+# fades the sound out, with lr = 0x020DA750, the end of the step.
+# Handler: src/hooks/run_speed.cpp.
+[[hook]]
+address = 0x020DA660      # ldrb r0, [r7, #0xd] (r7 = smoke, r4 = effects, r5 = train)
+mode = "arm"
+name = "Dq9TrainSmoke"
+registers = ["r7", "r4", "r5", "r0", "r1", "r2", "lr"]
+on_true = "jump"
+jump_address = 0x0203ACD8 # push {r4-r6, lr} (sound, handle or 0, fade frames)
+
 # The top screen's field map can be dragged with the mouse, like an image on
 # a phone. 0x02024528(map) (mode 0 of the top-screen step 0x020235D8) works
 # out the map's centre in map pixels from its own player-following centre
@@ -865,12 +889,23 @@ name = "Dq9BackupRelease"
 on_true = "return"
 on_false = "continue"
 
+# The church's save tune plays to its end (part 2 is in dq9_arm9_ov003.toml):
+# the stop held there is done here, 0x0209C80C returning to the caller of the
+# music object's step. Handler: src/hooks/save_tune.cpp.
+[[hook]]
+address = 0x0209C850      # function entry (r0 = the music object)
+mode = "arm"
+name = "Dq9SaveTuneStep"
+on_true = "jump"
+jump_address = 0x0209C80C # stop the tune (r0 = the music object)
+on_false = "continue"
+
 # The backup read 0x02075920 (r0 = offset, r1 = destination, r2 = size,
 # r3 = 1 asynchronous) and write 0x02075ADC (r0 = offset, r1 = source,
-# r2 = size, r3 = 1): during a step of the close prompt's or the autosave's
-# quick save, done at once on the save memory, r0 = 1. The step's next poll
-# finds no job running, and the save takes a few frames instead of seconds
-# of emulated card transfers. Handlers: src/hooks/close_guard.cpp.
+# r2 = size, r3 = 1): done at once on the save memory, r0 = 1, when no other
+# job holds the card. The caller's next poll finds no job running, so a save,
+# or the copy to the second bank a resume makes, takes a few frames instead
+# of seconds of emulated card transfers. Handlers: src/hooks/close_guard.cpp.
 [[hook]]
 address = 0x02075920      # function entry
 mode = "arm"
@@ -1516,3 +1551,53 @@ address = 0x02010208      # pop {r3, r4, r5, pc} (r4 = the context, times set)
 mode = "arm"
 name = "Dq9BattleSpeedTime"
 registers = ["r4"]
+
+# The wireless signal icon (handler src/hooks/link_icon.cpp): never drawn by
+# the game, the runner shows it in the window's corner when the link is bad.
+[[hook]]
+address = 0x020946A4      # ldrb r1, [r4, #0x3c8] (r0 = the signal level)
+mode = "arm"
+name = "Dq9LinkIcon"
+registers = ["r0", "r4", "r5"]
+action = "jump"
+jump_address = 0x02094700 # add sp, sp, #0x20 ; pop
+
+# Hide helmets (handler: src/hooks/hide_helmets.cpp; the rest in
+# dq9_arm9_ov017.toml and dq9_arm9_ov023.toml). 0x02072EA4(name, slot, part,
+# item, items' data) makes the name of a character part's model file, or
+# returns 0 when nothing is to be drawn for it (the hair under a mask). With
+# the setting on, that is what it does for the head gear (part 7).
+[[hook]]
+address = 0x02072EA4      # push {r3-r11, lr} (r2 = the part)
+mode = "arm"
+name = "Dq9HideHelmetModel"
+registers = ["r0", "r2"]
+on_true = "return"
+
+# And the hair (part 3) is the whole one, as with no head gear.
+[[hook]]
+address = 0x02072F9C      # cmp r10, #3 (r0 = the head gear's model number or -1)
+mode = "arm"
+name = "Dq9HideHelmetHair"
+registers = ["r0"]
+
+# The mouse wheel turns the pages of the paged menus (handlers:
+# src/hooks/wheel_pages.cpp and Dq9WheelList in mouse_menus.cpp). The keypad
+# steps of the list widget (r0 = the widget) and of the layout menus (r1 = the
+# cursor's address, r2 = the entry, [sp+4] = the menu has pages) run every
+# frame the menu takes input; on a turn the hook answers in their place.
+[[hook]]
+address = 0x0205BF68      # function entry
+mode = "arm"
+name = "Dq9WheelList"
+registers = ["r0"]
+on_true = "return"
+on_false = "continue"
+
+[[hook]]
+address = 0x0208010C      # function entry
+mode = "arm"
+name = "Dq9WheelLayout"
+registers = ["r0", "r1", "r2", "sp"]
+on_true = "return"
+on_false = "continue"

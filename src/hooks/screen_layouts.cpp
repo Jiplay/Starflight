@@ -43,7 +43,8 @@
 // While the party uses one of the abilities the quests' scrolls give (the
 // last of each skill line: Gigagash, Big Banga...) or a Co-op de Grace, all of
 // that fades out and comes back when the animation is over
-// (ShowcaseActionPlaying).
+// (ShowcaseActionPlaying). They are not there either until the battle's
+// opening message is gone (OpeningMessage).
 //
 // The panels come from the battle's panel manager, ctrl+14176 (ov000
 // 0x02160F08), ctrl being *(*(*(0x020F33D8) + 0x3718) + 1708) (as ov000
@@ -484,22 +485,37 @@ bool ShowcaseActionPlaying() {
     return InMainRam(source, 34) && bus_read_u16(source + 32) <= 3;
 }
 
+// The battle's opening message ("A group of ... appears!") is still to come
+// or on screen. The byte ctrl+3765 is set with the battle (0x021604AC) and
+// cleared when overlay 26 opens the message (0x021D9D48); the game opens the
+// commands only once it is closed. Overlay 25 plays the actions: nothing is
+// hidden for its messages.
+bool OpeningMessage() {
+    constexpr uint32_t kBattleSlot = 3, kPending = 3765;
+    constexpr int kActionOverlay = 25, kCommandOverlay = 26;
+    const int overlay = dq9::LoadedOverlay(kBattleSlot);
+    if (overlay == kActionOverlay) return false;
+    const uint32_t ctrl = BattleCtrl(kPending + 1);
+    if (ctrl && bus_read_u8(ctrl + kPending) != 0) return true;
+    return overlay == kCommandOverlay && dq9::PlainMessageUp();
+}
+
 std::atomic<bool> g_hide_hud_at_swap{false};
 
 // How much of the battle's panels to show, 0..255: fades out while a
-// ShowcaseAction plays and back in after it. Once per presented frame, on the
-// frontend thread.
+// ShowcaseAction plays or the opening message is up, and back in after it.
+// Once per presented frame, on the frontend thread.
 uint32_t HudShown() {
     using Clock = std::chrono::steady_clock;
-    constexpr float kFadeSeconds = 0.2f;
+    constexpr float kFadeOutSeconds = 0.2f, kFadeInSeconds = 0.12f;
     static float shown = 1.0f;
     static Clock::time_point last = Clock::now();
     const Clock::time_point now = Clock::now();
-    const float step =
-        std::chrono::duration<float>(now - last).count() / kFadeSeconds;
+    const float seconds = std::chrono::duration<float>(now - last).count();
     last = now;
     shown = g_hide_hud_at_swap.load(std::memory_order_relaxed)
-        ? std::max(shown - step, 0.0f) : std::min(shown + step, 1.0f);
+        ? std::max(shown - seconds / kFadeOutSeconds, 0.0f)
+        : std::min(shown + seconds / kFadeInSeconds, 1.0f);
     return uint32_t(std::lround(shown * 255));
 }
 
@@ -599,10 +615,26 @@ BattleHud ReadBattleHud() {
             if (rects[i].x1 >= right - 8) take(i);
         // A window opened over them from the left (not enough MP...) goes
         // with them, whole; the commands window, which they cover only up
-        // to 8 pixels, stays with its panel.
+        // to 8 pixels, stays with its panel. So does any window within the
+        // chooser's rows whose rest is over one of them (the wider commands
+        // window, 72 to 208): the panel and that one stand side by side and
+        // show it whole, and cutting the panel at its left would lose the
+        // panel's frame and green above and below it.
         const int listed = hud.subs;
+        const auto with_panel = [&](const Rect& r) {
+            bool chooser = false;
+            for (int p = 0; p < hud.panels && !chooser; ++p)
+                chooser = hud.panel_tall[p] && r.y0 >= hud.panel_y[p] &&
+                          r.y1 <= hud.panel_y[p] + hud.panel_h[p];
+            if (!chooser) return false;
+            for (int s = 0; s < listed; ++s) {
+                const int* o = hud.sub_rect[s];
+                if (r.y0 >= o[1] && r.y1 <= o[3] && r.x1 <= o[2]) return true;
+            }
+            return false;
+        };
         for (int i = 0; i < opened; ++i) {
-            if (taken[i]) continue;
+            if (taken[i] || with_panel(rects[i])) continue;
             const Rect& r = rects[i];
             for (int s = 0; s < listed; ++s) {
                 const int* o = hud.sub_rect[s];
@@ -888,6 +920,18 @@ bool FrameDrawn(const uint32_t* pixels, int width, int x0, int y0, int x1) {
     return false;
 }
 
+// The map over the field, as last presented: its size (percent of the DS
+// screen) and when, in ms. The frontend stops asking for it when the second
+// screen is hidden or elsewhere, so an old one means none.
+std::atomic<int> g_map_percent{0};
+std::atomic<int64_t> g_map_shown_ms{0};
+
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
 // screen: the LCD the inset shows. The field puts the 3D on the bottom LCD,
 // so its inset is the top one; the battle the other way round.
 int InsetOverlay(int screen, const uint32_t* pixels, int width,
@@ -898,7 +942,10 @@ int InsetOverlay(int screen, const uint32_t* pixels, int width,
         return 0;
     if (screen == 0) {
         SeeThrough(pixels, width, out, Fill(kMapOpacityId));
-        return OverPercent(kMapPercent);
+        const int percent = OverPercent(kMapPercent);
+        g_map_percent.store(percent, std::memory_order_relaxed);
+        g_map_shown_ms.store(NowMs(), std::memory_order_relaxed);
+        return percent;
     }
     if (!g_battle_at_swap.load(std::memory_order_relaxed)) return 0;
     BattleHud hud;
@@ -968,6 +1015,28 @@ NDS_TITLE_HOOK void Dq9WideMonsterCount(uint32_t* r9) {
 
 namespace dq9 {
 
+// The same rect as the frontend's (frontend_window_size.h,
+// nds_single_layout): in a corner of the view, two pixels off its edges.
+bool FieldMapRect(double* x0, double* y0, double* x1, double* y1) {
+    constexpr int64_t kStaleMs = 500;
+    if (g_battle_at_swap.load(std::memory_order_relaxed) ||
+        !g_over_at_swap.load(std::memory_order_relaxed) ||
+        nds_title_setting_value(kSecondScreenOverId) != kOver ||
+        NowMs() - g_map_shown_ms.load(std::memory_order_relaxed) > kStaleMs)
+        return false;
+    const int percent = g_map_percent.load(std::memory_order_relaxed);
+    const int view_w = nds_title_wide_width();
+    const int view_h = nds_title_wide_height();
+    const double w = 256.0 * percent / 100, h = 192.0 * percent / 100;
+    const double margin = percent < 100 ? 2.0 : 0.0;
+    const int corner = nds_title_setting_value(kMapCornerId);
+    *x0 = (corner & 1 ? view_w - w - margin : margin) - (view_w - 256) / 2;
+    *y0 = (corner & 2 ? margin : view_h - h - margin) - (view_h - 192) / 2;
+    *x1 = *x0 + w;
+    *y1 = *y0 + h;
+    return true;
+}
+
 void SampleScreenLayout() {
     g_title_at_swap.store(TitleScreen(), std::memory_order_relaxed);
     const bool battle = InBattle();
@@ -1001,7 +1070,8 @@ void SampleScreenLayout() {
         g_wide_at_swap.store(wide, std::memory_order_relaxed);
     }
     const BattleHud hud = battle ? ReadBattleHud() : BattleHud{};
-    g_hide_hud_at_swap.store(battle && !hud.tall && ShowcaseActionPlaying(),
+    g_hide_hud_at_swap.store(battle && (OpeningMessage() ||
+                                        (!hud.tall && ShowcaseActionPlaying())),
                              std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(g_hud_mutex);
     g_hud = hud;

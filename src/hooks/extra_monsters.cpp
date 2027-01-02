@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "dqvc_mac.h"
 #include "io.h"
 #include "lang.h"
 #include "monsters.generated.h"
@@ -293,5 +294,8 @@ NDS_TITLE_HOOK void Dq9SaveBlocksClear() { nds_title_save_blocks_clear(); }
 // While the game builds its save image (0x020AA930), and after a load copied
 // the save into the game (0x020AB108, 0x020AB4C4): all the blocks, not only
 // this file's.
-NDS_TITLE_HOOK void Dq9SaveBlocksStore() { nds_title_save_blocks_store(); }
+NDS_TITLE_HOOK void Dq9SaveBlocksStore() {
+    dq9::KeepDqvcMac();
+    nds_title_save_blocks_store();
+}
 NDS_TITLE_HOOK void Dq9SaveBlocksLoad() { nds_title_save_blocks_load(); }

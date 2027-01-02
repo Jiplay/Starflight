@@ -37,6 +37,7 @@
 #include "detailed_characters.h"
 #include "figure_model.h"
 #include "gpu3d.h"
+#include "hide_helmets.h"
 #include "io.h"
 #include "l5_archive.h"
 #include "nsbca.h"
@@ -429,15 +430,27 @@ void QueueLoad(uint32_t field, int id) {
 }  // namespace
 
 // Once a field step (mouse_menus.cpp's Dq9TopScreenClick). The game reloads a
-// character only after an equipment change, so a change of Special Costumes or
-// Detailed models is applied from here.
+// character only after an equipment change, so a change of Special Costumes,
+// Detailed models or Hide helmets is applied from here.
 void outfit::ApplySettings(uint32_t field) {
     static int applied = -1;
-    const int now = nds_title_setting_value(kSpecialCostumesId) * 2 + detailed::SettingOn();
+    const int now = helmets::Hidden() * 4 +
+                    nds_title_setting_value(kSpecialCostumesId) * 2 + detailed::SettingOn();
     if (now == applied) return;
     applied = now;
-    for (int id = 0; id < int(kParty); ++id)
-        if (MarkStale(id)) QueueLoad(field, id);
+    static int hidden = -1;  // as the party was last loaded; -1 not known yet
+    const bool head = hidden >= 0 && hidden != int(helmets::Hidden());
+    hidden = helmets::Hidden();
+    for (int id = 0; id < int(kParty); ++id) {
+        bool stale = MarkStale(id);
+        // The head gear's id made stale loads the hair again too (0x021B39B4).
+        const uint32_t gear = head ? SlotObject(12 * id + 27) : 0;
+        if (gear && static_cast<int16_t>(bus_read_u16(gear + 2)) >= 0) {
+            bus_write_u16(gear + 2, 0xFFFFu);
+            stale = true;
+        }
+        if (stale) QueueLoad(field, id);
+    }
 }
 
 void outfit::LooksChanged(uint32_t character) {

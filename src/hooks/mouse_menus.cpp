@@ -22,6 +22,7 @@
 #include "shared_story.h"
 #include "title_hooks.h"
 #include "title_settings.h"
+#include "wheel_pages.h"
 
 namespace {
 
@@ -74,6 +75,8 @@ bool HoverMoved(uint32_t key, int* x, int* y) {
 // first.
 bool g_grid_hover = false;
 int g_grid_hover_x = 0, g_grid_hover_y = 0;
+// The page turn the wheel gives this pass (-1, 0 or 1).
+int g_grid_wheel = 0;
 
 // The same for the window lists: the widget whose pen step is running on
 // the mouse position (0 when none), set by Dq9MouseMenuListPress.
@@ -89,6 +92,8 @@ bool g_list_pass_hover = false;
 // g_list_reclick is the widget, armed in the click's frame and firing in the
 // next one, when 0x0205BD30 also sees the press edge.
 uint32_t g_list_reclick = 0;
+// The last list with pages the keypad step ran on (Dq9WheelList).
+uint32_t g_paged_list = 0;
 bool g_list_reclick_firing = false;
 int g_list_click_x = 0, g_list_click_y = 0;
 
@@ -98,9 +103,19 @@ std::chrono::steady_clock::time_point g_choice_seen{};
 }  // namespace
 
 // Before `cmp r1, #0` at 0x021F9384: r1 is the press edge. A moved mouse
-// with no button held enters the pen code too.
-NDS_TITLE_HOOK void Dq9MouseMenuGridPress(uint32_t* press) {
+// with no button held enters the pen code too. So does the wheel on a menu
+// (r10) with pages (+0x5E how many), as a press on a page arrow.
+NDS_TITLE_HOOK void Dq9MouseMenuGridPress(uint32_t* press, uint32_t* menu) {
     g_grid_hover = false;
+    g_grid_wheel = 0;
+    if (static_cast<int16_t>(bus_read_u16(*menu + 0x5Eu)) > 1) {
+        wheel_pages::MenuUp();
+        if (*press == 0u) g_grid_wheel = wheel_pages::Take();
+        if (g_grid_wheel != 0) {
+            *press = 1u;
+            return;
+        }
+    }
     if (!Enabled() || *press != 0u) return;
     if (!HoverMoved(0u, &g_grid_hover_x, &g_grid_hover_y)) return;
     g_grid_hover = true;
@@ -118,6 +133,8 @@ NDS_TITLE_HOOK void Dq9MouseMenuGridPosition(uint32_t* sp) {
 // (-1, 0 or 1). The mouse turns no pages by passing over an arrow.
 NDS_TITLE_HOOK void Dq9MouseMenuGridArrows(uint32_t* arrow) {
     if (g_grid_hover) *arrow = 0u;
+    if (g_grid_wheel != 0) *arrow = static_cast<uint32_t>(g_grid_wheel);
+    g_grid_wheel = 0;
 }
 
 // Before `b 0x021F9638` at 0x021F9608: the press has just selected the
@@ -164,6 +181,13 @@ NDS_TITLE_HOOK void Dq9MouseMenuListPress(uint32_t* press, uint32_t* widget) {
             *press = 1u;
             return;
         }
+    }
+    // The keypad step does not run in a frame the hover takes: a list with
+    // pages stays up meanwhile, and a turn of the wheel goes first.
+    const uint32_t list = *widget + 80u;
+    if (*press == 0u && list == g_paged_list && bus_read_u32(list + 4u) > 1u) {
+        wheel_pages::MenuUp();
+        if (wheel_pages::Pending()) return;
     }
     if (!Enabled() || *press != 0u) return;
     if (!HoverMoved(*widget, &g_list_hover_x, &g_list_hover_y)) return;
@@ -531,6 +555,10 @@ constexpr uint32_t kEquipState = 0x3DB8u;  // u8: 2 tabs, 3 box, 4 grid
 constexpr uint32_t kEquipCursor = 0x3DBBu; // u8, 8..23 grid cell
 constexpr uint32_t kEquipDrag = 0x3DC0u;   // u8, 0xFF = no drag
 constexpr uint8_t kEquipBox = 3, kEquipGrid = 4;
+constexpr uint32_t kEquipTab = 0x3DBCu;    // u8, category
+constexpr uint32_t kEquipPages = 0x3DF4u;  // u8 per category
+// The grid's page arrows, as 0x02156658 tests them.
+constexpr int kEquipArrowBack = 145, kEquipArrowNext = 238, kEquipArrowY = 165;
 
 bool g_equip_hover = false;
 int g_equip_hover_x = 0, g_equip_hover_y = 0;
@@ -551,9 +579,24 @@ int EquipTarget(int x, int y) {
 // Before `cmp rN, #0` after the page step reads the press edge: s is the
 // page. When the mouse has moved onto a cell or the box that is not the
 // cursor, take the pen step this frame (Dq9MouseMenuEquipPress makes it a
-// press at the mouse position).
+// press at the mouse position). The wheel does the same on a page arrow.
 NDS_TITLE_HOOK void Dq9MouseMenuEquipStep(uint32_t* press, uint32_t* s) {
     g_equip_hover = false;
+    const uint8_t shown = bus_read_u8(*s + kEquipState);
+    if (shown >= 2 && shown <= kEquipGrid &&
+        bus_read_u8(*s + kEquipPages + bus_read_u8(*s + kEquipTab)) > 1u) {
+        wheel_pages::MenuUp();
+        if (*press == 0u && bus_read_u8(*s + kEquipDrag) == 0xFFu &&
+            static_cast<int16_t>(bus_read_u16(*s + kEquipHeld)) == -1) {
+            if (const int turn = wheel_pages::Take()) {
+                g_equip_hover = true;
+                g_equip_hover_x = turn < 0 ? kEquipArrowBack : kEquipArrowNext;
+                g_equip_hover_y = kEquipArrowY;
+                *press = 1u;
+                return;
+            }
+        }
+    }
     if (!Enabled() || *press != 0u) return;
     int x = 0, y = 0;
     if (!HoverMoved(*s, &x, &y)) return;
@@ -606,11 +649,55 @@ NDS_TITLE_HOOK bool Dq9MouseMenuEquipPicked(uint32_t* s) {
 // Before `bl 0x0215690C` at 0x021563E0: the hover skips the model hit-test.
 NDS_TITLE_HOOK bool Dq9MouseMenuEquipSkipModel() { return g_equip_hover; }
 
+namespace {
+// Put list widget w's cursor on entry n, as 0x0205BB14 does: w+20 page =
+// n / (w+8 * w+12), then the rest split by the column count **(w+36) into
+// **(w+40) row and **(w+44) column. Nothing for an entry it does not have.
+void SetListCursor(uint32_t w, int n) {
+    if (n < 0 || n >= static_cast<int>(bus_read_u32(w))) return;
+    const uint32_t per = bus_read_u32(w + 8u) * bus_read_u32(w + 12u);
+    const uint32_t cols = bus_read_u32(bus_read_u32(w + 36u));
+    if (per == 0u || cols == 0u) return;
+    const uint32_t rest = static_cast<uint32_t>(n) % per;
+    bus_write_u32(w + 20u, static_cast<uint32_t>(n) / per);
+    bus_write_u32(bus_read_u32(w + 40u), rest / cols);
+    bus_write_u32(bus_read_u32(w + 44u), rest % cols);
+}
+}  // namespace
+
+// Entry of 0x0205BF68(w, frames), the list widget's keypad step, which runs
+// every frame the list takes input: w+0 entries, w+4 pages, w+8 * w+12 entries
+// a page, w+0x34 the key held. On a list with pages the wheel moves the cursor
+// to the same place on the next or previous page (the last entry, on a shorter
+// one). True: return 1, "a key moved the cursor", as for left and right.
+NDS_TITLE_HOOK bool Dq9WheelList(uint32_t* r0) {
+    const uint32_t w = *r0;
+    const int count = static_cast<int>(bus_read_u32(w));
+    const int per = static_cast<int>(bus_read_u32(w + 8u)) *
+                    static_cast<int>(bus_read_u32(w + 12u));
+    if (count <= 0 || per <= 0) return false;
+    const int pages = static_cast<int>(bus_read_u32(w + 4u));
+    if (pages <= 1 || count <= per) return false;
+    g_paged_list = w;
+    wheel_pages::MenuUp();
+    if (bus_read_u16(w + 0x34u) != 0u) return false;
+    const int turn = wheel_pages::Take();
+    if (turn == 0) return false;
+    // The entry's place on its page, as 0x0205BB94 reads it.
+    const int place = static_cast<int>(
+        bus_read_u32(bus_read_u32(w + 40u)) * bus_read_u32(bus_read_u32(w + 36u)) +
+        bus_read_u32(bus_read_u32(w + 44u)));
+    const int page =
+        (static_cast<int>(bus_read_u32(w + 20u)) + turn + pages) % pages;
+    const int entry = page * per + place;
+    SetListCursor(w, entry < count ? entry : count - 1);
+    *r0 = 1u;
+    return true;
+}
+
 // At 0x0215B3C8, after the category list's keypad step: when the mouse has
 // moved onto a row (x > 128, 24 px rows from y 0, as the press loop in
-// 0x0215B2BC), put the list widget's cursor there, as 0x0205BB14 does:
-// w+20 page = n / (w+8 * w+12), then the rest split by the column count
-// **(w+36) into **(w+40) row and **(w+44) column.
+// 0x0215B2BC), put the list widget's cursor there.
 NDS_TITLE_HOOK void Dq9MouseMenuEquipCategory(uint32_t* s) {
     if (!Enabled()) return;
     int x = 0, y = 0;
@@ -619,14 +706,23 @@ NDS_TITLE_HOOK void Dq9MouseMenuEquipCategory(uint32_t* s) {
     const int n = y / 24;
     if (n >= 8 || y == 24 * n) return;  // the press loop wants 24n < y
     const uint32_t w = *s + 0x19F4u;
-    if (n >= static_cast<int>(bus_read_u32(w))) return;
-    const uint32_t per = bus_read_u32(w + 8u) * bus_read_u32(w + 12u);
-    const uint32_t cols = bus_read_u32(bus_read_u32(w + 36u));
-    if (per == 0u || cols == 0u) return;
-    const uint32_t rest = static_cast<uint32_t>(n) % per;
-    bus_write_u32(w + 20u, static_cast<uint32_t>(n) / per);
-    bus_write_u32(bus_read_u32(w + 40u), rest / cols);
-    bus_write_u32(bus_read_u32(w + 44u), rest % cols);
+    SetListCursor(w, n);
+}
+
+// Battle Records: see config/hooks/dq9_arm9_ov008.toml. At 0x02186A40, in the
+// menu's input step (r7 the scene): when the mouse has moved onto a row, put
+// the cursor there. The rows are those of the press hit-test 0x02186B18: six
+// on screen, 16 px each from y 8, x 16 to 152, the first one being entry
+// s+0xB29. A click already chooses the row under it.
+NDS_TITLE_HOOK void Dq9MouseMenuRecordsHover(uint32_t* scene) {
+    if (!Enabled()) return;
+    const uint32_t w = *scene + 0x750u;
+    int x = 0, y = 0;
+    if (!HoverMoved(w, &x, &y)) return;
+    if (x <= 16 || x >= 152 || y <= 8) return;
+    const int row = (y - 8) / 16;
+    if (row >= 6 || y == 8 + 16 * row) return;  // the hit-test skips the edge
+    SetListCursor(w, row + bus_read_u8(*scene + 0xB29u));
 }
 
 // The top screen (see config/hooks/dq9_arm9_ov017.toml).
@@ -1024,6 +1120,8 @@ using MsgClock = std::chrono::steady_clock;
 unsigned g_msg_click_seen = 0;   // last click count noted
 unsigned g_msg_click_used = 0;   // last click count that advanced a box
 MsgClock::time_point g_msg_click_at;
+// A new click this frame that no message box took (Dq9AccoladeTopClick).
+bool g_top_click_free = false;
 
 void NoteTopClick() {
     int x = 0, y = 0;
@@ -1093,6 +1191,7 @@ void Dq9CloseGuard(bool box_up);
 // this one frame (the next frame's update drops it again).
 NDS_TITLE_HOOK void Dq9MessageTopClick(uint32_t* held) {
     Dq9PowerOffScreenInput(*held);
+    g_top_click_free = false;
     NoteTopClick();
     const uint32_t owner = bus_read_u32(kMessageOwner);
     const uint32_t messages = owner != 0 ? bus_read_u32(owner + 28u) : 0u;
@@ -1145,4 +1244,15 @@ NDS_TITLE_HOOK void Dq9MessageTopClick(uint32_t* held) {
     if (MsgClock::now() - g_msg_click_at >= std::chrono::milliseconds(250))
         return;
     if (box_up) *held |= 1u;  // A
+    else g_top_click_free = true;
+}
+
+// At `cmp r0, #0`, 0x021ED024 (ov23): r0 = a key that goes on was pressed.
+// The accolade popup writes its text in its own windows, with no message box
+// up, so the click above does not reach it: a click on the top screen counts
+// as a key here.
+NDS_TITLE_HOOK void Dq9AccoladeTopClick(uint32_t* r0) {
+    if (!g_top_click_free) return;
+    g_top_click_free = false;
+    *r0 = 1u;
 }

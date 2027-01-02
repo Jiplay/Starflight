@@ -42,3 +42,12 @@ address = 0x02187F18      # bl 0x02041AA0 (place the value)
 mode = "arm"
 name = "Dq9RecordsRowY"
 registers = ["r2", "r7"]
+
+# Mouse-friendly menus: the Battle Records menu. Its input step 0x02186A30
+# moves the cursor only on a press edge (which also chooses the row) or with
+# the keypad; the hover moves it too. Handler: src/hooks/mouse_menus.cpp.
+[[hook]]
+address = 0x02186A40      # mov r4, #0 (r7 = scene)
+mode = "arm"
+name = "Dq9MouseMenuRecordsHover"
+registers = ["r7"]

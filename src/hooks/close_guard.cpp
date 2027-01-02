@@ -688,10 +688,15 @@ NDS_TITLE_HOOK bool Dq9BackupRelease() { return bus_read_u8(kBackupIdle) != 0u; 
 constexpr uint32_t kBackupImage = 0x02108E00u;
 constexpr uint32_t kCardPresent = 0x020F0DC8u;
 
-// True when a read or write of the backup is the quick save's, done here
-// on the save memory: during one of its steps, to the card itself.
+// True when a read or write of the backup is done here on the save memory,
+// to the card itself: whenever no other job holds the card, and always during
+// a step of the quick save still under way. The game's callers either wait for the transfer
+// or poll it done and release the lock, which a finished one satisfies.
+// Resuming a quick save copies the whole save to its second bank first
+// (0x020AB7B8), seconds of emulated card writes.
 bool NativeBackupAccess(uint32_t offset, uint32_t size, const uint8_t** save) {
-    if (g_run != SaveRun::StepQueued || RunLost()) return false;
+    const bool own_step = g_run == SaveRun::StepQueued && !RunLost();
+    if (!own_step && bus_read_u8(kBackupIdle) == 0u) return false;
     if (bus_read_u32(kBackupImage) != 0u || bus_read_u8(kCardPresent) == 0u) return false;
     uint32_t total = 0;
     bool dirty = false;
@@ -699,8 +704,8 @@ bool NativeBackupAccess(uint32_t offset, uint32_t size, const uint8_t** save) {
     return offset <= total && size <= total - offset;
 }
 
-// 0x02075920 (r0 = offset, r1 = destination, r2 = size): the quick save's
-// reads of the backup, copied at once; r0 = 1, as for a job started.
+// 0x02075920 (r0 = offset, r1 = destination, r2 = size): those reads of
+// the backup, copied at once; r0 = 1, as for a job started or done.
 NDS_TITLE_HOOK bool Dq9BackupRead(uint32_t* r0, uint32_t* r1, uint32_t* r2) {
     const uint8_t* save = nullptr;
     if (!NativeBackupAccess(*r0, *r2, &save)) return false;
@@ -709,7 +714,7 @@ NDS_TITLE_HOOK bool Dq9BackupRead(uint32_t* r0, uint32_t* r1, uint32_t* r2) {
     return true;
 }
 
-// 0x02075ADC (r0 = offset, r1 = source, r2 = size): the quick save's writes,
+// 0x02075ADC (r0 = offset, r1 = source, r2 = size): those writes,
 // the same way, handed to the save file right away.
 NDS_TITLE_HOOK bool Dq9BackupWrite(uint32_t* r0, uint32_t* r1, uint32_t* r2) {
     const uint8_t* save = nullptr;

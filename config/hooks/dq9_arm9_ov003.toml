@@ -103,6 +103,17 @@ name = "Dq9QuestSlotBase"
 registers = ["r2"]
 when = "after"
 
+# The church's save tune plays to its end, the save being over long before:
+# the priest's stop of it is skipped and done later (dq9_arm9.toml).
+# Handler: src/hooks/save_tune.cpp.
+[[hook]]
+address = 0x0215A134      # bl 0x0209C80C (stop the tune)
+mode = "arm"
+name = "Dq9SaveTuneStop"
+on_true = "jump"
+jump_address = 0x0215A138 # bl 0x0202F7A8 (the file manager)
+on_false = "continue"
+
 # Back to the title from the church's "turn the power OFF" screen. After
 # the last message box of a priest's "I'll stop here", 0x0215B1DC(scene)
 # fades to black, shows text 110 and then stays in step 3 (scene+0x580)
