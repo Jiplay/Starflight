@@ -6,6 +6,6 @@
 
 [recompiled]
 repo = "birabittoh/DQ9Recompiled"
-version = "v1.2.1"  # upstream's newest release in this repo
+version = "v1.2.2"  # upstream's newest release in this repo
 commits = 0        # upstream commits merged after that release
-commit = "cfaaf89"  # the last one
+commit = "840cfce"  # the last one

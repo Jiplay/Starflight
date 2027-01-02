@@ -12,14 +12,13 @@
 3. Lance le jeu et choisis ta ROM. Au premier lancement, Windows et macOS demandent une confirmation : le guide explique où cliquer.
 4. Multijoueur à distance : **Échap → Général → Netplay → En ligne** chez les deux joueurs.
 
-**Nouveautés de cette version** : DQ9 Extended passe de la v1.0.4 à la {extended} ([détails](https://github.com/damien080505/DQ9-Extended/blob/main/CHANGELOG.md)).
+**Nouveautés de cette version** : ce que DQ9Recompiled a ajouté dans sa {recompiled} ([détails](https://github.com/birabittoh/DQ9Recompiled/releases/tag/v1.2.2)).
 
-- **Livre de recettes** : il ne se remplit plus trop tôt, les 471 recettes tiennent toujours. S'il t'en manque, refais-les à la marmite.
-- **Damso et Coco** : Damso propose bien de partir après la quête 183. Si tu étais bloqué, reparle-lui.
-- **Quêtes 185, 186 et 187** : elles ne se perdent plus quand la liste de quêtes est pleine.
-- **Écran noir après un combat** avec certaines armes quand les modèles détaillés sont activés : corrigé (repris de DQ9Recompiled).
-- **Accents** : « Costumes spéciaux » et sa description s'affichent correctement dans les options.
-- Ta ROM est mise à jour toute seule au premier lancement (Internet nécessaire, une fois).
+- **Sauvegardes et chargements presque instantanés**, à l'église comme en sauvegarde rapide.
+- **Nouveau** dans les options : vitesse de course (en multijoueur, celle de l'hôte), cacher les casques.
+- La molette de la souris tourne les pages des menus. Maintenir R (le sifflet) accélère l'Orion Express.
+- **Corrigé** : Sifflet sur certains étages d'antres, les modèles détaillés avec Invisibilité, la hauteur des messages de combat, le bouton Menu qui ne suivait pas la taille de l'interface.
+- La boutique DQVC reste la même si tu changes d'appareil : elle est liée à ta sauvegarde.
 - **Avant de mettre à jour, sauvegarde dans une église** : les états rapides (F1–F12) des versions précédentes ne se chargent plus. Les sauvegardes normales sont conservées.
 - **Pas de retour en arrière** : une partie sauvegardée avec cette version peut être refusée par la v0.3.1 et les précédentes. Garde une copie de ton dossier `saves`.
 - Multijoueur : tous les joueurs doivent avoir cette version.
@@ -33,7 +32,7 @@ Le jeu ne contient pas Dragon Quest IX : il faut posséder la cartouche. Projet 
 
 **Starflight** is DQ9 Extended {extended} as a native PC and Mac game. You need your own European Dragon Quest IX cartridge, dumped to a `.nds`; the game applies DQ9 Extended's official patch to it itself on first launch. Setup: [JOUER.md → Playing in English](https://github.com/Jiplay/Starflight/blob/main/JOUER.md#playing-in-english).
 
-**What's new in this version**: DQ9 Extended goes from v1.0.4 to {extended}. Fixed: the recipe book filling up too early (make any missing recipe again at the pot), Damso not offering to leave after quest 183, quests 185-187 lost with a full quest list, and a black screen after a battle with some weapons when detailed models are on (from DQ9Recompiled). Accents in the Special Costumes option are also fixed in French and German. Your ROM is upgraded by itself on first launch (Internet needed, once).
+**What's new in this version**: what DQ9Recompiled added in its {recompiled}. Saves and loads are almost instant. New options: run speed (the host's in multiplayer) and hide helmets. The mouse wheel turns menu pages, and holding R (the whistle) speeds up the Starflight Express. Fixed: Whistle on some grotto floors, detailed models with Vanish, the height of battle messages, the Menu button not following the UI size. The DQVC shop now goes with your save from one device to another.
 
 Save at a church before updating: quick save states (F1–F12) from earlier versions no longer load; normal saves are kept. There is no way back: v0.3.1 and older may refuse a game saved with this version, so keep a copy of your `saves` folder. In multiplayer, everyone needs this version.
 
