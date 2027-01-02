@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ext" / "ndsrecomp"
 import nds_folder  # noqa: E402
 
 
-EXPECTED_ROM_SHA1 = "be6b834e0d301cd650b0dffc5f74545461055db4"  # DQ9 Extended v1.0.4 (EUR)
+EXPECTED_ROM_SHA1 = "b8d434c3fad911fa95117d4ac2e660dfb73a54dc"  # DQ9 Extended v1.0.5 (EUR)
 EXPECTED_ROM_SIZE = 512 * 1024 * 1024
 EXPECTED_GAME_CODE = b"YDQP"
 EXPECTED_REVISION = 0

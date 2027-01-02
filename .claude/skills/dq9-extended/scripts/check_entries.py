@@ -15,6 +15,10 @@ no dispatch table has that function any more. Extended's replacement usually
 still calls it through a pointer, which the scan does not follow. Add it to
 EXTRA_ENTRIES or ARM9_EXTRA_ENTRIES (v1.0.4: 0x02064A18).
 
+UNKNOWN (a bug): a branch Extended changed goes to a place in the game's own
+code that no dispatch table has (v1.0.5 sends ov6 0x02153E90 to 0x020AC244,
+which was fine).
+
 SELFMOD: added code flushes the instruction cache, so it rewrites
 instructions while it runs. The bank of the code it changes no longer matches
 memory and halts too. Find what it writes; config/hooks/dq9_arm9_ov032.toml
@@ -67,12 +71,44 @@ def lost_functions(old, new):
                        and new[m][0] <= target < new[m][0] + len(new[m][1])]
             if holders and holders[0] == name:
                 holders = [name]
+            # Erased (zeros now): a rewritten function's own old branches.
+            if holders and not any(new[m][1][target - new[m][0]:][:4].strip(b"\0")
+                                   for m in holders):
+                continue
             if holders and not any(target in tables[m] for m in holders):
                 print(f"LOST {'/'.join(holders)} 0x{target:08X}, "
                       f"was called at {name} 0x{ram + at:08X}")
                 lost += 1
     print(f"{lost} function(s) of the game lost")
     return lost
+
+
+def unknown_targets(old, new):
+    """Targets of changed branches, in code the game had, not dispatched."""
+    tables = {}
+    for name in new:
+        table = RECOMP / f"{bank_of(name)}_dispatch.c"
+        if table.exists():
+            tables[name] = {int(a, 16) for a in re.findall(
+                r"^\s*\{0x([0-9A-F]{8})u, 0u", table.read_text(encoding="utf-8"), re.M)}
+    unknown = 0
+    for name, (ram, data) in new.items():
+        before = old.get(name, (0, b""))[1]
+        for at in range(0, min(len(data), len(before)) - 3, 4):
+            if data[at:at + 4] == before[at:at + 4]:
+                continue
+            target = branch_target(struct.unpack_from("<I", data, at)[0], ram + at)
+            # A branch inside the module is part of a function's own flow.
+            if target is None or ram <= target < ram + len(data):
+                continue
+            holders = [m for m in tables if m in old
+                       and old[m][0] <= target < old[m][0] + len(old[m][1])]
+            if holders and not any(target in tables[m] for m in holders):
+                print(f"UNKNOWN {'/'.join(holders)} 0x{target:08X}, "
+                      f"branch at {name} 0x{ram + at:08X}")
+                unknown += 1
+    print(f"{unknown} branch(es) to an unknown place in the game's code")
+    return unknown
 
 
 def main():
@@ -110,6 +146,7 @@ def main():
                               f"at {name} 0x{ram + at:08X}")
     print(f"{missing} branch target(s) missing")
     lost_functions(old, new)
+    unknown_targets(old, new)
 
 
 if __name__ == "__main__":

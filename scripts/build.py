@@ -20,7 +20,7 @@ import zlib
 
 from recomplauncher import stage_manifest
 
-ROM_SHA1 = "be6b834e0d301cd650b0dffc5f74545461055db4"  # DQ9 Extended v1.0.4 (EUR)
+ROM_SHA1 = "b8d434c3fad911fa95117d4ac2e660dfb73a54dc"  # DQ9 Extended v1.0.5 (EUR)
 # The executable, and players' data folder (game.toml app_name): kept from
 # before the project was named Starflight. The Windows updater restarts the
 # exe under the name it was started with, so renaming it would leave players

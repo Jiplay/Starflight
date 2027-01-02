@@ -6,17 +6,17 @@
 
 [extended]
 repo = "damien080505/DQ9-Extended"
-version = "v1.0.4"
-patch = "PATCHS/DQ9_Extended_v1.0.4_EUR.xdelta"
-patch_sha256 = "c7f9862bd95fc243640cfd1208714b727c292bd569d3d1e6499b9e900e40aaa6"
-patch_size = 27928706
-rom_sha1 = "be6b834e0d301cd650b0dffc5f74545461055db4"  # Europe ROM + patch
+version = "v1.0.5"
+patch = "PATCHS/DQ9_Extended_v1.0.5_EUR.xdelta"
+patch_sha256 = "8816e056c71121b2a58fb9f3e7e5050993b9350f6f02c47f7c1309d80ec341cb"
+patch_size = 28068088
+rom_sha1 = "b8d434c3fad911fa95117d4ac2e660dfb73a54dc"  # Europe ROM + patch
 # The commit that published the patch above.
-patch_commit = "ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7"
-patch_date = "2026-12-22"
+patch_commit = "01bd203da857355fa050841f7e54d0f0ed55e406"
+patch_date = "2026-12-29"
 # Every commit of Extended up to this one has been reviewed (later ones only
 # touched its documentation, or nothing that changes the build).
-reviewed_commit = "ae34c7106d5ee3e60d0dd487b8e72c9cc99545f7"
-reviewed_date = "2026-12-23"
+reviewed_commit = "afe9be77292cfa6df7d6e6f140405d6d2a9028a4"
+reviewed_date = "2027-01-02"
 # What runs: one line, shown in the README and the issue.
-status = "v1.0.4 played briefly on macOS (towns, a battle, the DQVC shop); quest 188 and its bosses not reached yet. v1.0.2 was played on Windows and macOS, multiplayer included, local and online"
+status = "v1.0.5 run on macOS by script (church save, a battle, Stornway, the recipe fixes at the Krak Pot), not played by hand yet. v1.0.4 was played on macOS (quest 188 and its bosses not reached); v1.0.2 on Windows and macOS, multiplayer included, local and online"

@@ -9,8 +9,8 @@ again: v0.1.x finds updates through GitHub's redirect from it.
 
 A static recompilation of Dragon Quest IX (Europe, YDQP) on ndsrecomp
 (`ext/ndsrecomp`) that builds **DQ9 Extended** (see below). `dq9.nds` in the
-root is the ROM the build checks: DQ9 Extended v1.0.4 (SHA-1
-be6b834e0d301cd650b0dffc5f74545461055db4), made from the Europe ROM
+root is the ROM the build checks: DQ9 Extended v1.0.5 (SHA-1
+b8d434c3fad911fa95117d4ac2e660dfb73a54dc), made from the Europe ROM
 (ff761d349709f329c8ac4bd0023fdce21861e8a1) with
 `python3.13 scripts/extended_rom.py --base <europe.nds> --out dq9.nds`.
 

@@ -10,7 +10,7 @@ runs recompiled code that must match the ROM byte for byte, and its hooks
 assume Europe's addresses, free memory and spare save bytes. This skill finds
 what a new Extended release changes and what that breaks here.
 
-Read `references/v1.0.4-findings.md` first: what the last analysed release
+Read `references/v1.0.5-findings.md` first: what the last analysed release
 does, its save blocks, known false alarms, the fixed conflicts and the open
 porting work.
 
@@ -77,13 +77,13 @@ From the repo root, with Python 3.11+ (on macOS the default `python3` is
 ```sh
 /opt/homebrew/bin/python3.13 -I .claude/skills/dq9-extended/scripts/extended_diff.py \
   --patch build/extended-src/vX/eur.xdelta --out build/extended-diff/vX \
-  --baseline .claude/skills/dq9-extended/references/v1.0.4-report.json --disasm
+  --baseline .claude/skills/dq9-extended/references/v1.0.5-report.json --disasm
 ```
 
 ```powershell
 py -3.13 -I .claude\skills\dq9-extended\scripts\extended_diff.py `
   --patch build\extended-src\vX\eur.xdelta --out build\extended-diff\vX `
-  --baseline .claude\skills\dq9-extended\references\v1.0.4-report.json --disasm
+  --baseline .claude\skills\dq9-extended\references\v1.0.5-report.json --disasm
 ```
 
 `--disasm` needs LLVM's `clang` and `llvm-objdump`: found on PATH, or
@@ -156,8 +156,8 @@ text files with `encoding="utf-8"` (the hook configs hold Japanese), build
 paths with `pathlib`/`as_posix()`, find tools with `shutil.which`.
 
 After the build, run `scripts/check_entries.py build/extended-diff/vX` (this
-skill's folder): MISSING and LOST must both be 0, and each SELFMOD explained.
-A release never goes out with either left, even though the interpreter would
+skill's folder): MISSING, LOST and UNKNOWN must all be 0, and each SELFMOD explained.
+A release never goes out with any left, even though the interpreter would
 catch it: `[fallback]` lines in a player's log mean this check missed something.
 
 ## 6. When done
