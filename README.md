@@ -40,7 +40,7 @@ a fan mod, and works on running it on the recompiled build.
 | DQ9 Extended version | **v1.0.5** (Europe), from Extended commit [`01bd203`](https://github.com/damien080505/DQ9-Extended/commit/01bd203da857355fa050841f7e54d0f0ed55e406) (2026-12-29) |
 | Reviewed up to | [`afe9be7`](https://github.com/damien080505/DQ9-Extended/commit/afe9be77292cfa6df7d6e6f140405d6d2a9028a4) (2027-01-02) |
 | Extended since then | [![commits since the reviewed one](https://img.shields.io/github/commits-since/damien080505/DQ9-Extended/afe9be77292cfa6df7d6e6f140405d6d2a9028a4?label=new%20commits)](https://github.com/damien080505/DQ9-Extended/compare/afe9be77292cfa6df7d6e6f140405d6d2a9028a4...main) [![last commit](https://img.shields.io/github/last-commit/damien080505/DQ9-Extended?label=last%20commit)](https://github.com/damien080505/DQ9-Extended/commits/main) |
-| Status | v1.0.5 run on macOS by script (church save, a battle, Stornway, the recipe fixes at the Krak Pot), not played by hand yet. v1.0.4 was played on macOS (quest 188 and its bosses not reached); v1.0.2 on Windows and macOS, multiplayer included, local and online |
+| Status | v1.0.5 played briefly on macOS, the upgrade from v1.0.4 included. v1.0.4 was played on macOS (quest 188 and its bosses not reached); v1.0.2 on Windows and macOS, multiplayer included, local and online |
 | Weekly check | [![DQ9 Extended watch](https://github.com/Jiplay/Starflight/actions/workflows/extended-watch.yml/badge.svg)](https://github.com/Jiplay/Starflight/actions/workflows/extended-watch.yml): opens an [issue](https://github.com/Jiplay/Starflight/issues?q=label%3Adq9-extended) when Extended has new commits |
 
 The source of these values is [`config/extended.toml`](config/extended.toml)

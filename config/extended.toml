@@ -19,4 +19,4 @@ patch_date = "2026-12-29"
 reviewed_commit = "afe9be77292cfa6df7d6e6f140405d6d2a9028a4"
 reviewed_date = "2027-01-02"
 # What runs: one line, shown in the README and the issue.
-status = "v1.0.5 run on macOS by script (church save, a battle, Stornway, the recipe fixes at the Krak Pot), not played by hand yet. v1.0.4 was played on macOS (quest 188 and its bosses not reached); v1.0.2 on Windows and macOS, multiplayer included, local and online"
+status = "v1.0.5 played briefly on macOS, the upgrade from v1.0.4 included. v1.0.4 was played on macOS (quest 188 and its bosses not reached); v1.0.2 on Windows and macOS, multiplayer included, local and online"

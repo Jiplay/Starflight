@@ -12,6 +12,7 @@ Also writes src/hooks/sjis.generated.h, the Shift JIS to Unicode table
 (src/hooks/sjis.h).
 """
 import os
+import re
 import sys
 import tomllib
 
@@ -34,6 +35,27 @@ def c_string(text, encoding="utf8"):
         else:
             out.append(f"\\{b:03o}")
     return '"' + "".join(out) + '"'
+
+
+def check_tags(langs):
+    """Accents the game's font would not draw. Text the game draws has them as
+    tags (<'e>, <:u>); text for the system's own windows has them as they are.
+    A section is one or the other, so an untagged accent in a section with
+    tags is a mistake. Japanese has no tags."""
+    wrong = []
+    for code, sections in langs.items():
+        if code == "ja":
+            continue
+        for sec, body in sections.items():
+            if not isinstance(body, dict):
+                continue
+            texts = {k: v for k, v in body.items() if isinstance(v, str)}
+            if any(re.search(r"<[:'`^~,][A-Za-z]>", v) for v in texts.values()):
+                wrong += [f"  {code}.toml [{sec}] {k}"
+                          for k, v in texts.items() if not v.isascii()]
+    if wrong:
+        sys.exit("gen-lang: write accents as tags here (<'e>, <:u>...):\n"
+                 + "\n".join(wrong))
 
 
 def write_changed(path, text):
@@ -84,6 +106,8 @@ def main():
     for code in found:
         with open(os.path.join(LANG_DIR, code + ".toml"), "rb") as f:
             langs[code] = tomllib.load(f)
+
+    check_tags(langs)
 
     keys = [(sec, key) for sec, body in langs["en"].items() if isinstance(body, dict)
             for key in body]

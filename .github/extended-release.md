@@ -18,6 +18,7 @@
 - **Damso et Coco** : Damso propose bien de partir après la quête 183. Si tu étais bloqué, reparle-lui.
 - **Quêtes 185, 186 et 187** : elles ne se perdent plus quand la liste de quêtes est pleine.
 - **Écran noir après un combat** avec certaines armes quand les modèles détaillés sont activés : corrigé (repris de DQ9Recompiled).
+- **Accents** : « Costumes spéciaux » et sa description s'affichent correctement dans les options.
 - Ta ROM est mise à jour toute seule au premier lancement (Internet nécessaire, une fois).
 - **Avant de mettre à jour, sauvegarde dans une église** : les états rapides (F1–F12) des versions précédentes ne se chargent plus. Les sauvegardes normales sont conservées.
 - **Pas de retour en arrière** : une partie sauvegardée avec cette version peut être refusée par la v0.3.1 et les précédentes. Garde une copie de ton dossier `saves`.
@@ -32,7 +33,7 @@ Le jeu ne contient pas Dragon Quest IX : il faut posséder la cartouche. Projet 
 
 **Starflight** is DQ9 Extended {extended} as a native PC and Mac game. You need your own European Dragon Quest IX cartridge, dumped to a `.nds`; the game applies DQ9 Extended's official patch to it itself on first launch. Setup: [JOUER.md → Playing in English](https://github.com/Jiplay/Starflight/blob/main/JOUER.md#playing-in-english).
 
-**What's new in this version**: DQ9 Extended goes from v1.0.4 to {extended}. Fixed: the recipe book filling up too early (make any missing recipe again at the pot), Damso not offering to leave after quest 183, quests 185-187 lost with a full quest list, and a black screen after a battle with some weapons when detailed models are on (from DQ9Recompiled). Your ROM is upgraded by itself on first launch (Internet needed, once).
+**What's new in this version**: DQ9 Extended goes from v1.0.4 to {extended}. Fixed: the recipe book filling up too early (make any missing recipe again at the pot), Damso not offering to leave after quest 183, quests 185-187 lost with a full quest list, and a black screen after a battle with some weapons when detailed models are on (from DQ9Recompiled). Accents in the Special Costumes option are also fixed in French and German. Your ROM is upgraded by itself on first launch (Internet needed, once).
 
 Save at a church before updating: quick save states (F1–F12) from earlier versions no longer load; normal saves are kept. There is no way back: v0.3.1 and older may refuse a game saved with this version, so keep a copy of your `saves` folder. In multiplayer, everyone needs this version.
 
