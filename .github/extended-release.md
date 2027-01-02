@@ -18,6 +18,7 @@
 - **Nouveau** dans les options : vitesse de course (en multijoueur, celle de l'hôte), cacher les casques.
 - La molette de la souris tourne les pages des menus. Maintenir R (le sifflet) accélère l'Orion Express.
 - **Corrigé** : Sifflet sur certains étages d'antres, les modèles détaillés avec Invisibilité, la hauteur des messages de combat, le bouton Menu qui ne suivait pas la taille de l'interface.
+- **Cartes au trésor** : la page s'affiche à nouveau en entier, et le message « part à la recherche de… » n'est plus invisible.
 - La boutique DQVC reste la même si tu changes d'appareil : elle est liée à ta sauvegarde.
 - **Avant de mettre à jour, sauvegarde dans une église** : les états rapides (F1–F12) des versions précédentes ne se chargent plus. Les sauvegardes normales sont conservées.
 - **Pas de retour en arrière** : une partie sauvegardée avec cette version peut être refusée par la v0.3.1 et les précédentes. Garde une copie de ton dossier `saves`.

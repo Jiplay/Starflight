@@ -306,6 +306,11 @@ inline bool CharacterPage() {
            LoadedOverlay(kMenuSlot) == kCreationOverlay;
 }
 
+// Engine A's BG0 priority. BG0 is the 3D layer in the game proper: the rest of
+// BG0CNT does nothing there and can keep the boot screens' bits (0x1F00), so
+// the page tests below read the priority alone.
+inline uint16_t Bg0Priority() { return bus_read_u16(0x04000008) & 3u; }
+
 // The Quester's Rest pages, opened by talking to the inn, not from the camp
 // menu:
 //   * The Krak Pot loads overlay 6 in slot 0, as the Alchenomicon does
@@ -324,7 +329,6 @@ inline bool CharacterPage() {
 inline bool InnPage() {
     constexpr uint32_t kFieldSlot = 0;
     constexpr int kKrakPotOverlay = 6;
-    constexpr uint32_t kBg0cntA = 0x04000008;
     constexpr uint32_t kBg1cntA = 0x0400000A;
     constexpr uint32_t kBg3cntA = 0x0400000E;
     constexpr uint16_t kKrakPotBg1 = 0x1D00;
@@ -332,10 +336,10 @@ inline bool InnPage() {
     const uint16_t bg1 = bus_read_u16(kBg1cntA);
     if (bg1 == kKrakPotBg1)
         return LoadedOverlay(kFieldSlot) == kKrakPotOverlay;
-    if (bg1 == 0x1D01 && bus_read_u16(kBg0cntA) == 0 &&
+    if (bg1 == 0x1D01 && Bg0Priority() == 0 &&
         bus_read_u16(0x0400000C) == 0x1E02)
         return LoadedOverlay(kFieldSlot) == kKrakPotOverlay;
-    if (bg1 == kCanvassBg1) return bus_read_u16(kBg0cntA) == 0;
+    if (bg1 == kCanvassBg1) return Bg0Priority() == 0;
     const uint16_t bg3 = bus_read_u16(kBg3cntA);
     return (bg1 == 0x0D09 && bg3 == 0x0F03) || (bg1 == 0x0D08 && bg3 == 0x0F02);
 }
@@ -347,12 +351,11 @@ inline bool InnPage() {
 inline bool TreasureMapPage() {
     constexpr uint32_t kFieldSlot = 0;
     constexpr int kMapOverlay = 4;
-    constexpr uint32_t kBg0cntA = 0x04000008;
     constexpr uint32_t kBg1cntA = 0x0400000A;
     constexpr uint32_t kBg2cntA = 0x0400000C;
     return bus_read_u16(kBg1cntA) == 0x1D01 &&
            bus_read_u16(kBg2cntA) == 0x1E02 &&
-           bus_read_u16(kBg0cntA) == 0 &&
+           Bg0Priority() == 0 &&
            LoadedOverlay(kFieldSlot) == kMapOverlay;
 }
 
